@@ -18,10 +18,14 @@ use eframe::egui::{
 use crate::actions::{Action, ExportKind, SettingsTab};
 use crate::app::{Settings, TaskResult};
 use crate::icons;
+use crate::install_sheet::Installer;
 use crate::reader::layout::{Mode, Typography};
 use crate::sidebar::BookGrouping;
 use crate::theme::{self, Palette, Theme, text};
 use crate::widgets::{self, Button, Kind};
+
+#[path = "meaning_settings.rs"]
+mod meaning_settings;
 
 /// The window's width, its title bar and its tab strip (icon tabs 76 × 52, 12 pt below).
 const WIDTH: f32 = 720.0;
@@ -652,6 +656,7 @@ impl SettingsUi {
         actions: &mut Vec<Action>,
         tx: &Sender<TaskResult>,
         import: &mut Option<(PathBuf, Option<String>)>,
+        install: &mut Installer,
     ) -> bool {
         if crate::offscreen() {
             // A screenshot of the window: fill the main window with it.
@@ -662,7 +667,7 @@ impl SettingsUi {
                 .show(ctx, |ui| {
                     ui.set_min_size(screen.size());
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(screen));
-                    self.window(&mut child, library, settings, study, actions, tx, import);
+                    self.window(&mut child, library, settings, study, actions, tx, import, install);
                 });
             return true;
         }
@@ -679,8 +684,9 @@ impl SettingsUi {
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("settings"), builder, |ui, _class| {
             #[cfg(target_os = "macos")]
             crate::macos_window::unify_window_titled("Settings");
-            if ui.ctx().input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape))
-                && !ui.ctx().egui_wants_keyboard_input()
+            if ui.ctx().input(|i| {
+                i.viewport().close_requested() || i.key_pressed(egui::Key::Escape) && !install.is_open()
+            }) && !ui.ctx().egui_wants_keyboard_input()
             {
                 open = false;
             }
@@ -689,7 +695,7 @@ impl SettingsUi {
             }
             let rect = ui.max_rect();
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-            self.window(&mut child, library, settings, study, actions, tx, import);
+            self.window(&mut child, library, settings, study, actions, tx, import, install);
         });
         open
     }
@@ -705,6 +711,7 @@ impl SettingsUi {
         actions: &mut Vec<Action>,
         tx: &Sender<TaskResult>,
         import: &mut Option<(PathBuf, Option<String>)>,
+        install: &mut Installer,
     ) {
         let p = settings.theme.palette();
         let rect = ui.max_rect();
@@ -779,7 +786,7 @@ impl SettingsUi {
                             SettingsTab::Reading => reading(ui, library, settings, actions),
                             SettingsTab::Appearance => appearance(ui, settings, actions),
                             SettingsTab::Translations => {
-                                self.translations(ui, library, settings, actions, tx, import)
+                                self.translations(ui, library, settings, actions, tx, import, install)
                             }
                             SettingsTab::Shortcuts => self.shortcuts(ui, settings),
                             SettingsTab::Data => self.data(ui, library, settings, study, actions),
@@ -788,6 +795,7 @@ impl SettingsUi {
                     });
             },
         );
+        install.show_sheet(ui.ctx(), p);
     }
 
     /// Translations (frame 25): the default and parallel set, what's installed, importing a
@@ -801,6 +809,7 @@ impl SettingsUi {
         actions: &mut Vec<Action>,
         tx: &Sender<TaskResult>,
         import: &mut Option<(PathBuf, Option<String>)>,
+        install: &mut Installer,
     ) {
         let p = settings.theme.palette();
         let abbrev_of =
@@ -1090,6 +1099,8 @@ impl SettingsUi {
             ),
         );
         ui.add_space(24.0);
+
+        install.section(ui, p, library);
 
         // Online translations: the publishers' own APIs.
         group_title(ui, p, "Online translations");
@@ -1408,7 +1419,7 @@ fn first_line(body: &str) -> &str {
     body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("")
 }
 
-fn group_title(ui: &mut Ui, p: &Palette, title: &str) {
+pub(crate) fn group_title(ui: &mut Ui, p: &Palette, title: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
     ui.painter().text(r.left_center(), Align2::LEFT_CENTER, title, text::UI_STRONG.font(), p.ink);
     ui.add_space(8.0);
@@ -1416,7 +1427,7 @@ fn group_title(ui: &mut Ui, p: &Palette, title: &str) {
 
 /// A card of rows (`ds-14` form group): the surface colour with a hairline ring, radius 12; rows
 /// are at least 44 pt, separated by hairlines inset 16 pt.
-fn rows_card(ui: &mut Ui, p: &Palette, rows: &[f32], mut row: impl FnMut(&mut Ui, usize, Rect)) {
+pub(crate) fn rows_card(ui: &mut Ui, p: &Palette, rows: &[f32], mut row: impl FnMut(&mut Ui, usize, Rect)) {
     let width = ui.available_width();
     let height: f32 = rows.iter().sum::<f32>() + (rows.len().saturating_sub(1)) as f32;
     let (card, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -1434,7 +1445,7 @@ fn rows_card(ui: &mut Ui, p: &Palette, rows: &[f32], mut row: impl FnMut(&mut Ui
 }
 
 /// A row's label (13 pt) and optional detail (12 pt tertiary) at the row's left.
-fn row_label(ui: &Ui, p: &Palette, r: Rect, label: &str, detail: Option<&str>) {
+pub(crate) fn row_label(ui: &Ui, p: &Palette, r: Rect, label: &str, detail: Option<&str>) {
     let x = r.left() + 16.0;
     match detail {
         None => {
@@ -1691,6 +1702,32 @@ fn reading(ui: &mut Ui, library: &Library, settings: &mut Settings, actions: &mu
     });
     typo.red_letters = red;
     ui.add_space(24.0);
+
+    group_title(ui, p, "Scrolling");
+    rows_card(ui, p, &[48.0], |ui, _, r| {
+        let right = pos2(r.right() - 16.0, r.center().y);
+        let hint = crate::keymap::with_chord(
+            "By chapter stops at each chapter's end",
+            "scrolling",
+            &settings.shortcuts,
+        );
+        row_label(ui, p, r, "Read", Some(&hint));
+        let selected = usize::from(settings.scrolling == crate::reader::Scrolling::Continuous);
+        if let Some(k) = widgets::segmented_fit(
+            ui,
+            p,
+            right,
+            ui.scope_id().with("scrolling"),
+            &["By chapter", "Continuous"],
+            selected,
+        ) {
+            settings.scrolling =
+                if k == 0 { crate::reader::Scrolling::Chapter } else { crate::reader::Scrolling::Continuous };
+        }
+    });
+    ui.add_space(24.0);
+
+    meaning_settings::show(ui, p, library, &mut settings.meaning_search, &mut settings.meaning_api);
 
     // Footer: the fonts' licence, and a reset.
     let (r, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
@@ -1955,7 +1992,7 @@ fn appearance(ui: &mut Ui, settings: &mut Settings, actions: &mut Vec<Action>) {
 }
 
 /// A note under a group: 12 pt tertiary, aligned with the group's caption.
-fn footnote(ui: &mut Ui, p: &Palette, note: &str) {
+pub(crate) fn footnote(ui: &mut Ui, p: &Palette, note: &str) {
     let width = ui.available_width() - 4.0;
     let mut job = LayoutJob::simple(note.into(), text::SMALL.font(), p.ink_3, width);
     job.sections[0].format.line_height = Some(16.0);
@@ -2013,7 +2050,7 @@ fn icon_segmented(
     out
 }
 
-/// About (frame 28): the app, its version, the translations' and fonts' licences.
+/// About (frame 28): the app, its version, the translations', data's and fonts' licences.
 fn about(ui: &mut Ui, p: &Palette) {
     let width = ui.available_width();
     let (r, _) = ui.allocate_exact_size(vec2(width, 240.0), Sense::hover());
@@ -2063,8 +2100,15 @@ fn about(ui: &mut Ui, p: &Palette) {
     ui.add_space(24.0);
 
     let licences = |ui: &mut Ui, rows: &[(&str, &str)]| {
-        rows_card(ui, p, &vec![40.0; rows.len()], |ui, i, r| {
-            let (k, v) = rows[i];
+        // A long value wraps, and its row grows to hold it.
+        let width = ui.available_width() - 166.0 - 16.0;
+        let values: Vec<_> = rows
+            .iter()
+            .map(|(_, v)| ui.painter().layout(v.to_string(), text::SMALL.font(), p.ink_2, width))
+            .collect();
+        let heights: Vec<f32> = values.iter().map(|g| (g.size().y + 24.0).max(40.0)).collect();
+        rows_card(ui, p, &heights, |ui, i, r| {
+            let (k, _) = rows[i];
             let painter = ui.painter();
             painter.text(
                 pos2(r.left() + 16.0, r.center().y),
@@ -2073,13 +2117,8 @@ fn about(ui: &mut Ui, p: &Palette) {
                 theme::ui_bold(12.0),
                 p.ink,
             );
-            painter.text(
-                pos2(r.left() + 166.0, r.center().y),
-                Align2::LEFT_CENTER,
-                v,
-                text::SMALL.font(),
-                p.ink_2,
-            );
+            let top = r.center().y - values[i].size().y / 2.0;
+            painter.galley(pos2(r.left() + 166.0, top), values[i].clone(), p.ink_2);
         });
     };
     group_title(ui, p, "Translations");
@@ -2090,10 +2129,29 @@ fn about(ui: &mut Ui, p: &Palette) {
             ("WEB", "Public domain · “World English Bible” is a trademark of eBible.org"),
             ("BSB", "Dedicated to the public domain, 2023"),
             ("ASV · YLT · DBY · WBS", "Public domain"),
+            ("KR38", "Public domain · Finnish, 1933/38"),
         ],
     );
     ui.add_space(8.0);
-    footnote(ui, p, "Source texts: eBible.org USFM editions, pinned by SHA-256.");
+    footnote(ui, p, "Source texts: eBible.org USFM editions and CrossWire’s KR38 module, pinned by SHA-256.");
+    ui.add_space(24.0);
+    group_title(ui, p, "Data");
+    licences(
+        ui,
+        &[
+            ("Cross-references", "OpenBible.info · CC BY 4.0 · re-encoded"),
+            (
+                "Original words",
+                "STEPBible-Data © Tyndale House Cambridge / STEPBible.org · CC BY 4.0 · re-encoded",
+            ),
+        ],
+    );
+    ui.add_space(8.0);
+    footnote(
+        ui,
+        p,
+        "CC BY 4.0: https://creativecommons.org/licenses/by/4.0/. Sources, versions and changes are listed in LICENSES/README.md at https://github.com/michaelshimeles/bible.",
+    );
     ui.add_space(24.0);
     group_title(ui, p, "Fonts");
     licences(ui, &[("Literata", "SIL Open Font License 1.1"), ("Inter", "SIL Open Font License 1.1")]);
@@ -2102,7 +2160,7 @@ fn about(ui: &mut Ui, p: &Palette) {
     ui.painter().text(
         r.center(),
         Align2::CENTER_CENTER,
-        "No accounts, no tracking, no network unless you add an online translation.",
+        "No accounts, no tracking. Online only for updates and what you ask for.",
         text::SMALL.font(),
         p.ink_3,
     );
@@ -2159,6 +2217,11 @@ pub fn quick_text_settings(ui: &mut Ui, settings: &mut Settings, actions: &mut V
     let mut red = settings.typo.red_letters;
     if ui.checkbox(&mut red, crate::keymap::shown("Red letters (⌘R)").as_ref()).changed() {
         actions.push(Action::ToggleRedLetters);
+    }
+    let mut by_chapter = settings.scrolling == crate::reader::Scrolling::Chapter;
+    let label = crate::keymap::with_chord("Read by chapter", "scrolling", &settings.shortcuts);
+    if ui.checkbox(&mut by_chapter, label).changed() {
+        actions.push(Action::ToggleScrolling);
     }
     ui.checkbox(&mut settings.typo.justify, "Justify paragraphs");
     ui.separator();

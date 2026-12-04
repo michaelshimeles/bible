@@ -49,6 +49,8 @@ pub struct Settings {
     pub highlight_names: Vec<String>,
     pub reduce_motion: bool,
     pub flash_jumps: bool,
+    /// Read one chapter at a time, or scroll on through the whole Bible.
+    pub scrolling: crate::reader::Scrolling,
     /// Data: what exports include (highlights, notes, bookmarks, history), and automatic
     /// backups (on, and weekly rather than daily).
     pub export_include: [bool; 4],
@@ -69,6 +71,10 @@ pub struct Settings {
     pub book_grouping: BookGrouping,
     /// Data → Study Library (beta): the folder the study syncs with, if any.
     pub study_library: Option<String>,
+    /// Reading › Meaning search: the sidebar may send search queries to a model (`crate::meaning`).
+    pub meaning_search: bool,
+    /// Its provider, model and address (the key is in the secret store).
+    pub meaning_api: crate::meaning::ApiSettings,
 }
 
 fn yes() -> bool {
@@ -97,6 +103,7 @@ impl Default for Settings {
             highlight_names: Vec::new(),
             reduce_motion: false,
             flash_jumps: true,
+            scrolling: Default::default(),
             shortcuts: Default::default(),
             export_include: [true, true, true, false],
             backup_auto: true,
@@ -106,6 +113,8 @@ impl Default for Settings {
             pinned_books: Vec::new(),
             book_grouping: BookGrouping::Testament,
             study_library: None,
+            meaning_search: false,
+            meaning_api: Default::default(),
         }
     }
 }
@@ -306,7 +315,13 @@ pub struct BibleApp {
     motion_step: f64,
     palette: Option<CommandPalette>,
     pub panel: Option<VersePanel>,
+    pub related: crate::related_panel::RelatedPanel,
+    pub originals: crate::strongs_panel::StrongsPanel,
+    /// The Strong's data, read once for both of the panels above.
+    pub strongs: crate::strongs_cli::Shared,
     settings_ui: Option<SettingsUi>,
+    /// Settings › Translations › Install from CrossWire; its jobs go on while Settings is closed.
+    pub install: crate::install_sheet::Installer,
     shortcuts_open: bool,
     shortcuts_overlay: crate::shortcuts_overlay::ShortcutsOverlay,
     /// The compact toolbar's More menu: open it next frame (demo), and its keyboard item.
@@ -447,7 +462,11 @@ impl BibleApp {
             motion_step: 1.5 / 60.0,
             palette: None,
             panel: None,
+            related: Default::default(),
+            originals: Default::default(),
+            strongs: Default::default(),
             settings_ui: None,
+            install: Default::default(),
             shortcuts_open: false,
             shortcuts_overlay: Default::default(),
             open_more: false,
@@ -943,11 +962,29 @@ impl BibleApp {
                 if self.columns().len() > 1 {
                     // Beside parallel columns: the Compare inspector (frame 07).
                     self.panel = Some(VersePanel::new(v));
+                    self.related.close();
+                    self.originals.close();
                 } else {
                     self.compare = Some(crate::compare_popover::ComparePopover::new(v));
                 }
                 let ids: Vec<String> = self.library.entries().iter().map(|e| e.meta.id.clone()).collect();
                 self.library.warm(&ids);
+            }
+            Action::RelatedVerses => {
+                let v = self.selection_or_location()[0];
+                self.reader.set_selection(Some(v));
+                self.panel = None;
+                self.originals.close();
+                self.strongs.look_again();
+                self.related.open(v);
+            }
+            Action::OriginalWords => {
+                let v = self.selection_or_location()[0];
+                self.reader.set_selection(Some(v));
+                self.panel = None;
+                self.related.close();
+                self.strongs.look_again();
+                self.originals.open(v);
             }
             Action::SearchStep(d) => self.sidebar.step_result(d),
             Action::ClearSearch => {
@@ -961,6 +998,8 @@ impl BibleApp {
                     self.reader.selection = None;
                 } else {
                     self.panel = None;
+                    self.related.close();
+                    self.originals.close();
                 }
             }
             Action::SelectNext => {
@@ -1001,6 +1040,12 @@ impl BibleApp {
                 };
             }
             Action::ToggleRedLetters => self.settings.typo.red_letters = !self.settings.typo.red_letters,
+            Action::ToggleScrolling => {
+                self.settings.scrolling = match self.settings.scrolling {
+                    crate::reader::Scrolling::Chapter => crate::reader::Scrolling::Continuous,
+                    crate::reader::Scrolling::Continuous => crate::reader::Scrolling::Chapter,
+                };
+            }
             Action::Export(kind) => self.export(ctx, kind),
             Action::ImportStudy => self.import_study(ctx),
             Action::ImportTranslation => {
@@ -1140,10 +1185,7 @@ impl BibleApp {
                 let lh = self.settings.typo.size * self.settings.typo.line_height;
                 self.reader.scroll_by(n * lh);
             }
-            Action::ScrollPages(n) => {
-                let page = self.reader.page();
-                self.reader.scroll_by(n * page);
-            }
+            Action::ScrollPages(n) => self.reader.scroll_pages(n),
             Action::Toast(m) => self.toast(ctx, m),
             Action::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         }
@@ -2590,6 +2632,9 @@ impl eframe::App for BibleApp {
             ctx.request_repaint();
         }
         self.poll_tasks(&ctx);
+        for id in self.install.poll(&ctx, &mut self.library, &self.data_dir) {
+            self.sidebar.reload_word_forms(&id);
+        }
         let mut actions = Vec::new();
         if let Some(probe) = &mut self.sidebar_probe
             && probe.begin(&ctx, frame_start)
@@ -2707,6 +2752,10 @@ impl eframe::App for BibleApp {
                         pinned: self.settings.pinned(),
                         grouping: self.settings.book_grouping,
                     };
+                    let api = &self.settings.meaning_api;
+                    self.sidebar.meaning_opt_in = (self.settings.meaning_search)
+                        .then(|| api.endpoint(api.saved_key(|name| self.library.api_key(name))))
+                        .flatten();
                     self.sidebar.show(&mut child, &env, &mut self.settings.whole_words, &mut actions);
                 });
         }
@@ -2741,8 +2790,13 @@ impl eframe::App for BibleApp {
                 return;
             }
             // The reader runs the full height, beside the inspector when one is open; the
-            // toolbar floats over the top of both.
-            let inspector = if self.panel.is_some() { crate::panel::INSPECTOR_WIDTH } else { 0.0 };
+            // toolbar floats over the top of both. Where the window is too narrow for both beside
+            // the sidebar, the inspector takes the area and the reader yields.
+            let inspector = if self.panel.is_some() || self.related.is_open() || self.originals.is_open() {
+                crate::panel::INSPECTOR_WIDTH.min(full.width())
+            } else {
+                0.0
+            };
             let reader_rect =
                 egui::Rect::from_min_max(full.min, egui::pos2(full.right() - inspector, full.bottom()));
             let cols = self.columns();
@@ -2777,6 +2831,8 @@ impl eframe::App for BibleApp {
                 online_generation: &self.online_gen,
                 toolbar: top,
                 resizing: self.sidebar_motion.moving(),
+                scrolling: self.settings.scrolling,
+                still: self.settings.reduce_motion || crate::motion::system_reduces_motion(),
             };
             let mut reader_ui = ui.new_child(egui::UiBuilder::new().max_rect(reader_rect));
             if let (Some(state), Some(retrying)) = (&self.offline, offline) {
@@ -2832,6 +2888,48 @@ impl eframe::App for BibleApp {
                 if panel.show(&mut child, &self.library, &self.settings, &cols, &mut actions) {
                     self.panel = None;
                 }
+            }
+            if self.related.is_open() {
+                let r = egui::Rect::from_min_max(
+                    egui::pos2(reader_rect.right(), full.top() + self.chrome.height),
+                    egui::pos2(
+                        full.right() - theme::metrics::SIDEBAR_INSET,
+                        full.bottom() - theme::metrics::SIDEBAR_INSET,
+                    ),
+                );
+                p.shadows.panel.paint(ui.painter(), r, theme::radius::LG);
+                ui.painter().rect_filled(r, theme::radius::LG, p.sidebar);
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                child.set_clip_rect(r);
+                self.related.show(
+                    &mut child,
+                    &self.library,
+                    &self.settings,
+                    &self.data_dir,
+                    &mut self.strongs,
+                    &mut actions,
+                );
+            }
+            if self.originals.is_open() {
+                let r = egui::Rect::from_min_max(
+                    egui::pos2(reader_rect.right(), full.top() + self.chrome.height),
+                    egui::pos2(
+                        full.right() - theme::metrics::SIDEBAR_INSET,
+                        full.bottom() - theme::metrics::SIDEBAR_INSET,
+                    ),
+                );
+                p.shadows.panel.paint(ui.painter(), r, theme::radius::LG);
+                ui.painter().rect_filled(r, theme::radius::LG, p.sidebar);
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                child.set_clip_rect(r);
+                self.originals.show(
+                    &mut child,
+                    &self.library,
+                    &self.settings,
+                    &self.data_dir,
+                    &mut self.strongs,
+                    &mut actions,
+                );
             }
             let material = ctx.animate_bool_with_time(
                 Id::unique("toolbar-material"),
@@ -2904,6 +3002,7 @@ impl eframe::App for BibleApp {
                 &mut actions,
                 &tx,
                 &mut import,
+                &mut self.install,
             );
             if let Some((path, key)) = import {
                 let mut sheet = crate::import_sheet::ImportSheet::with_path(path);
@@ -3134,5 +3233,18 @@ mod tests {
         assert!(old.pinned_books.is_empty());
         assert_eq!(old.translation, "kjv");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_reader_scrolls_on_through_the_bible_unless_set_to_read_by_chapter() {
+        use super::Settings;
+        use crate::reader::Scrolling;
+        assert_eq!(Settings::default().scrolling, Scrolling::Continuous);
+        // Settings saved before the choice existed scroll on too.
+        let old: Settings = serde_json::from_str(r#"{"translation":"kjv"}"#).unwrap();
+        assert_eq!(old.scrolling, Scrolling::Continuous);
+        // A reader who chose by chapter keeps it.
+        let chosen: Settings = serde_json::from_str(r#"{"scrolling":"Chapter"}"#).unwrap();
+        assert_eq!(chosen.scrolling, Scrolling::Chapter);
     }
 }

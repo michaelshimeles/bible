@@ -19,6 +19,8 @@ bible-core = { workspace = true, default-features = true }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Meaning search: the model's API over HTTPS (the same ureq and rustls as bible-core).
+ureq = { version = "3", default-features = false }
 # 0.37 keeps the glow (OpenGL) path answering compositor pings when Hyprland
 # hides the window and stops sending Wayland frame callbacks, so the app no
 # longer shows "Application Not Responding" (emilk/egui#8631, issue #83).
@@ -108,6 +110,7 @@ embed-resource = "3"
 
 [dev-dependencies]
 sha2 = "0.10"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 egui_kittest = { version = "0.37", features = ["eframe", "wgpu"] }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
