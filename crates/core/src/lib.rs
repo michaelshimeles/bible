@@ -1,8 +1,11 @@
 //! Core of bible-rs: the verse-indexed translation model, the `.bbl` binary format, importers,
 //! full-text search, reference parsing and local study storage. No GUI code lives here.
 
+pub mod book_names_fi;
 pub mod books;
 pub mod bundled;
+#[cfg(feature = "tls")]
+pub mod catalog;
 pub mod content;
 pub mod copy;
 #[cfg(feature = "native")]
@@ -11,6 +14,7 @@ pub mod format;
 pub mod highlight;
 #[cfg(feature = "import")]
 pub mod import;
+pub mod lemma;
 #[cfg(feature = "native")]
 pub mod library;
 pub mod link;
