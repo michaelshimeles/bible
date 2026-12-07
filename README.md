@@ -20,7 +20,8 @@ typeset, searchable as you type, with highlights, notes and bookmarks kept on yo
 - **Keyboard-first.** ⌘K jumps anywhere (`jn 3:16`, `Rom 8`, `1co13`, even `revalation 21`),
   ← → turn chapters, ⌘F searches, ⌘[ ⌘] go back and forward, 1–6 highlight.
 - **Yours.** Highlights, notes and bookmarks live in a local SQLite file and export to JSON or
-  Markdown. No accounts, no feeds, no network unless you add an online translation.
+  Markdown. No accounts, no feeds, and no network beyond update checks and what you ask for: an
+  online translation or a search by meaning.
 
 <table>
 <tr>
@@ -118,7 +119,7 @@ Supported formats:
 | **USFM** | a `.usfm`/`.sfm` file, a folder of them, or a `.zip` |
 | **OSIS XML** | the `.xml`/`.osis` file |
 | **Zefania XML** | the `.xml` file |
-| **SWORD module** | the module `.zip`, its unpacked folder, or its `mods.d/*.conf` file. zText/RawText drivers in KJV, KJVA, NRSV or NRSVA versification; OSIS, ThML and GBF markup. **Locked modules** (e.g. purchased from a publisher) work with your unlock key: enter it in the *SWORD unlock key* field (or `--key`). |
+| **SWORD module** | the module `.zip`, its unpacked folder, or its `mods.d/*.conf` file. zText/RawText drivers in KJV, KJVA, NRSV, NRSVA or German versification; OSIS, ThML and GBF markup. **Locked modules** (e.g. purchased from a publisher) work with your unlock key: enter it in the *SWORD unlock key* field (or `--key`). |
 
 The text is converted to bible-rs's format and stored only in your data folder
 (`~/Library/Application Support/bible-rs/translations/` on macOS). Deuterocanonical books are
@@ -162,6 +163,22 @@ What is stored locally follows each API's terms:
 
 Full-text search covers local translations (bundled and imported). Online translations are read
 chapter by chapter, and appear in parallel and compare views as their chapters load.
+
+## Word-form search
+
+A word-form search matches the inflected forms of a word: searching for *rakastaa* also finds
+*rakastanut*. It uses a word index of the translation. When there is one, the **Word forms**
+checkbox in Search (⌘F) turns it on and off; `bible-rs search` uses it too (`--exact` skips it).
+It is in the desktop app only.
+
+- **The Voikko helper**, `voikko-morph`, finds the base form of any word you type, and builds the
+  index of a Finnish translation. It is a separate program (GPL-2.0-or-later, Linux and macOS)
+  from <https://github.com/Finnish-Code/voikko-morph>. It needs libvoikko and the Finnish
+  dictionary; install it with
+  `cargo install --git https://github.com/Finnish-Code/voikko-morph voikko-morph --locked`, then
+  put it on `PATH` or set `BIBLE_RS_LANG_VOIKKO` to its path.
+- With the helper available, [import](#import-a-translation-you-own) a Finnish translation, then
+  run `bible-rs index <id>`.
 
 ## Keyboard shortcuts
 
@@ -360,6 +377,7 @@ bible-rs read "jn 3:16-18" --translation web
 bible-rs search '"in the beginning"' --scope nt
 bible-rs list
 bible-rs import path/to/module.zip [--abbrev X --name "…" --key UNLOCK]
+bible-rs index <id>                      # word-form index; needs the Voikko helper
 bible-rs export --markdown -o notes.md
 bible-rs import-notes notes.json
 bible-rs open bible://jhn.3.16-18

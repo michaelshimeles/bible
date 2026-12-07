@@ -13,10 +13,12 @@ pub mod deep_link;
 pub mod icons;
 pub mod import_sheet;
 pub mod keymap;
+pub mod lang_voikko;
 #[cfg(target_os = "macos")]
 pub mod macos_menu;
 #[cfg(target_os = "macos")]
 pub mod macos_window;
+pub mod meaning;
 /// This platform's native menu bar.
 #[cfg(target_os = "macos")]
 pub use macos_menu as menu_bar;
@@ -37,6 +39,7 @@ pub mod platform;
 pub mod probe;
 pub mod reader;
 pub mod reading;
+pub mod ref_label;
 pub mod settings_ui;
 pub mod share_sheet;
 pub mod shortcuts_overlay;
@@ -51,6 +54,7 @@ pub mod webview;
 pub mod widgets;
 #[cfg(windows)]
 pub mod windows_menu;
+pub mod word_search;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
