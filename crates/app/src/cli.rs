@@ -9,6 +9,13 @@
 //! bible-rs export --markdown|--json [-o file]
 //! bible-rs import-notes <export.json>
 //! bible-rs open bible://jhn.3.16-18
+//! bible-rs index <id>   (word-form search module; search --exact skips it)
+//! bible-rs xrefs import <cross-references.zip>   (OpenBible.info, CC BY)
+//! bible-rs related "jn 3:16" [-t kjv] [--limit 20]
+//! bible-rs similar export -t kr38 | import <similar.tsv>   (scripts/similar-verses.py)
+//! bible-rs meaning -t kr38 "<what the verse is about>"   (sends the query to the model API)
+//! bible-rs strong "jn 3:16"|G25 [-t kjv] [--limit 50] | import <dir>   (STEPBible-Data, CC BY)
+//! bible-rs install [kr92 [--accept-terms]]   (downloads from CrossWire and shows its terms; installs only with --accept-terms)
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -33,8 +40,8 @@ fn positional(args: &[String]) -> Vec<&String> {
             skip = false;
             continue;
         }
-        if a.starts_with("--") || a == "-o" {
-            skip = !matches!(a.as_str(), "--json" | "--markdown");
+        if a.starts_with("--") || a == "-o" || a == "-t" {
+            skip = !matches!(a.as_str(), "--json" | "--markdown" | "--exact");
             continue;
         }
         out.push(a);
@@ -54,6 +61,13 @@ pub fn run(args: &[String], data_dir: &Path) -> Option<Result<()>> {
         "remove" => remove(rest, data_dir),
         "export" => export(rest, data_dir),
         "import-notes" => import_notes(rest, data_dir),
+        "index" => crate::word_search::index(rest, data_dir),
+        "xrefs" => crate::xrefs_cli::xrefs(rest, data_dir),
+        "related" => crate::xrefs_cli::related(rest, data_dir),
+        "similar" => crate::similar_cli::similar(rest, data_dir),
+        "meaning" => crate::meaning::cli(rest, data_dir),
+        "strong" => crate::strongs_cli::strong(rest, data_dir),
+        "install" => crate::install_cli::install(rest, data_dir),
         "--version" | "-V" => {
             println!("bible-rs {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -64,7 +78,7 @@ pub fn run(args: &[String], data_dir: &Path) -> Option<Result<()>> {
                 include_str!("cli.rs")
                     .lines()
                     .skip(3)
-                    .take(10)
+                    .take(15)
                     .map(|l| l.trim_start_matches("//! "))
                     .collect::<Vec<_>>()
                     .join("\n")
@@ -102,9 +116,10 @@ fn read(rest: &[String], data_dir: &Path) -> Result<()> {
     let id = translation_id(rest, &lib);
     let t = lib.load(&id)?;
     let input = positional(rest).into_iter().cloned().collect::<Vec<_>>().join(" ");
-    let r = reference::parse(&input).with_context(|| format!("not a reference: {input:?}"))?;
+    let r = reference::parse_named(&input, |b| t.meta.ref_name(b))
+        .with_context(|| format!("not a reference: {input:?}"))?;
     let c = r.chapter_idx();
-    println!("{} ({})", r.display(), t.meta.abbrev);
+    println!("{} ({})", crate::ref_label::passage_label(&t.meta, &r), t.meta.abbrev);
     for v in t.verses_in(c) {
         let inside = match (r.verse, r.verse_end) {
             (None, _) => true,
@@ -137,14 +152,22 @@ fn search_cmd(rest: &[String], data_dir: &Path) -> Result<()> {
         None | Some("all") => Scope::All,
         Some("ot") => Scope::OldTestament,
         Some("nt") => Scope::NewTestament,
-        Some(b) => Scope::Book(reference::parse(b).map(|r| r.book).context("unknown book")?),
+        Some(b) => Scope::Book(
+            reference::parse_named(b, |b| t.meta.ref_name(b)).map(|r| r.book).context("unknown book")?,
+        ),
     };
     let limit: usize = flag(rest, "--limit").and_then(|l| l.parse().ok()).unwrap_or(20);
+    let whole_words = rest.iter().any(|a| a == "--whole-words");
+    if !rest.iter().any(|a| a == "--exact")
+        && crate::word_search::search(&t, &query, scope, limit, whole_words, data_dir)?
+    {
+        return Ok(());
+    }
     // Build the index first so the timing reflects the query itself.
     let built = std::time::Instant::now();
     t.search_index();
     let index_ms = built.elapsed().as_secs_f64() * 1000.0;
-    let out = search::run(&t, &query, scope, rest.iter().any(|a| a == "--whole-words"));
+    let out = search::run(&t, &query, scope, whole_words);
     println!(
         "{} verses in {:.3} ms ({}; index built in {:.1} ms)",
         out.verses.len(),
@@ -154,7 +177,7 @@ fn search_cmd(rest: &[String], data_dir: &Path) -> Result<()> {
     );
     for &i in out.verses.iter().take(limit) {
         let v = t.verse_view(i).unwrap();
-        println!("{:<22} {}", v.reference().to_string(), v.plain_text());
+        println!("{:<22} {}", crate::ref_label::ref_label(&t.meta, v.reference()), v.plain_text());
     }
     Ok(())
 }
@@ -261,5 +284,23 @@ mod tests {
         assert!(bible_core::link::parse("").is_none());
         assert_eq!(link(&["read", "jn 3:16"]), None);
         assert_eq!(link(&[]), None);
+    }
+
+    #[test]
+    fn positional_skips_the_translation_option_and_its_value() {
+        let words = |a: &[&str]| positional(&args(a)).into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(words(&["-t", "kjv", "john", "3:16"]), ["john", "3:16"]);
+        assert_eq!(words(&["john", "3:16", "-t", "kjv"]), ["john", "3:16"]);
+        assert_eq!(words(&["john", "-t", "kjv", "3:16"]), ["john", "3:16"]);
+        assert_eq!(words(&["john", "3:16", "--translation", "kjv", "--exact"]), ["john", "3:16"]);
+    }
+
+    #[test]
+    fn a_reference_printed_in_finnish_reads_back() {
+        let dir = std::env::temp_dir().join(format!("bible-rs-cli-finnish-{}", std::process::id()));
+        // KR38 (public domain) prints Genesis as "1. Moos.".
+        assert!(read(&args(&["-t", "kr38", "1. Moos. 1:1"]), &dir).is_ok());
+        assert!(search_cmd(&args(&["-t", "kr38", "--scope", "1. Moos.", "--exact", "alussa"]), &dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
