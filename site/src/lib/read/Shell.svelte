@@ -12,7 +12,8 @@
 	import { NLT_ID } from './nlt';
 	import { chapterOpened, track } from '#lib/posthog.js';
 	import Meta from './seo/Meta.svelte';
-	import { chapterTitle, type Crumb } from './seo/meta';
+	import { chapterTitle, pageLanguage, type Crumb } from './seo/meta';
+	import * as es from './seo/spanish';
 	import { handleKey } from './keyboard';
 	import { dragsFiles, fromDrop } from './imports';
 	import { STUDY_KEY } from './settings';
@@ -109,13 +110,18 @@
 		return { size, lineHeight: Math.round((size * 36) / 22) / size, measure: 680 / 22 };
 	});
 
-	/** The tab follows the chapter being read, named as its translation names it ("Juan 3"). While
-	 *  /read shows the welcome, it keeps the page's title. */
-	const title = $derived(
-		app.core && !app.onboarding
-			? chapterTitle(app.chapterName(app.here.chapter) || chapterLabel(app.here.chapter), app.info(s.translation)?.abbrev ?? '')
-			: data.title
-	);
+	/** The page's language: Spanish for a Spanish translation's chapter (seo/meta.ts). */
+	const pageLang = $derived(pageLanguage(data.translations.find((t) => t.id === data.translation)));
+	/** The tab follows the chapter being read, named as its translation names it ("Juan 3") and in
+	 *  its language, as <html lang> does. While /read shows the welcome, they're the page's. */
+	const reading = $derived(!!app.core && !app.onboarding);
+	const language = $derived(reading ? pageLanguage(app.info(s.translation)) : pageLang);
+	const title = $derived.by(() => {
+		if (!reading) return data.title;
+		const label = app.chapterName(app.here.chapter) || chapterLabel(app.here.chapter);
+		const info = app.info(s.translation);
+		return info && language === 'es' ? es.chapterTitle(label, info) : chapterTitle(label, info?.abbrev ?? '');
+	});
 
 	onMount(() => {
 		const d = document.documentElement;
@@ -173,7 +179,14 @@
 			window.removeEventListener('storage', onStorage);
 			leave();
 			for (const k of ['read', 'theme', 'accent', 'reduceMotion', 'pending']) delete d.dataset[k];
+			// The site's other pages are English (app.html).
+			d.lang = 'en';
 		};
+	});
+
+	// Search engines that run the page, and screen readers, read the language off <html>.
+	$effect(() => {
+		document.documentElement.lang = language;
 	});
 
 	/** Starts the core, then goes to the saved place (on /read) or the verse in the address. */
@@ -307,6 +320,7 @@
 	path={data.path}
 	crumbs={data.crumbs}
 	type={data.type}
+	language={pageLang}
 	noindex={app.isLive(s.translation)}
 />
 

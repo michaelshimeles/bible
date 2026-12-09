@@ -510,6 +510,15 @@ also a static page that search engines can index.
   and the WebSite's name in the JSON-LD. The homepage's title and h1 start with it instead. A
   search for the site should find a page that shows its name, and until December 2026 the
   homepage had it only in its metadata.
+- **A Spanish translation's pages are in Spanish for search engines.** The RV1909's and BES's
+  pages, and those of any other translation whose language is "es", have `<html lang="es">`
+  (`hooks.server.ts` reads the translation's language), Spanish titles and descriptions
+  (`seo/spanish.ts`), "Inicio" as the first breadcrumb, and a WebPage with `inLanguage` "es" in
+  their JSON-LD. In the reader, `<html lang>` and the tab title follow the translation being read.
+  The pages' headings and links and the reader's controls stay in English. There is no
+  `hreflang`, because another translation's page is a different text, not this page translated.
+  The English translations' pages don't change: `seo/spanish.test.ts` compares their heads with
+  snapshots rendered from main.
 - **Hydration never shows a wrong layout.** The first client render matches the server's.
   Saved settings are applied after mount. An inline script in `app.html` sets the theme and
   accent before the first paint. When saved settings change the typesetting (verse per line,

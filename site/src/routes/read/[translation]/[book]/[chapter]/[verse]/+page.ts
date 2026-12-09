@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { building } from '$app/env';
 import { bookSlug, chapterPath, versePath } from '#lib/read/books.js';
 import { CHAPTERS, chapterLabel, core, type Core, type VerseContent } from '#lib/read/core.js';
-import { crumbs } from '#lib/read/seo/meta.js';
+import { crumbs, pageLanguage } from '#lib/read/seo/meta.js';
 import { verseHref, versePages } from '#lib/read/seo/pages.js';
 import { findPassage } from '#lib/read/seo/passage.js';
 import { imagePath, passageMeta } from '#lib/read/seo/verse.js';
@@ -53,7 +53,9 @@ export const load: PageLoad = async ({ params, setHeaders }) => {
 	const { info, index, label, span } = p;
 	const id = info.id;
 	const single = span.from === span.to;
-	const trail = crumbs(info, p.book, p.chapter, single ? span.from : undefined);
+	// Chapters and books named as the translation names them ("Juan 3"); addresses keep English names.
+	const named = (i: number) => c.chapterLabel(id, i);
+	const trail = crumbs(info, p.book, p.chapter, single ? span.from : undefined, c.bookName(id, p.book));
 	if (!single) trail.push({ name: `${span.from}–${span.to}`, path: p.path });
 	const meta = {
 		...passageMeta({ label, abbrev: info.abbrev, name: info.name, text: p.text }),
@@ -61,9 +63,10 @@ export const load: PageLoad = async ({ params, setHeaders }) => {
 		crumbs: trail,
 		image: imagePath(p.path),
 		imageAlt: p.text === null ? `${label} (${info.abbrev})` : `${label} (${info.abbrev}): ${p.text}`,
-		noindex: !p.indexed
+		noindex: !p.indexed,
+		language: pageLanguage(info)
 	};
-	const chapter = { label: chapterLabel(index), href: chapterPath(c.books, id, index, span.from) };
+	const chapter = { label: named(index), href: chapterPath(c.books, id, index, span.from) };
 
 	// The NLT's words are read live in the reader and never put in a page (TRANSLATIONS.md): its
 	// page names the passage and opens the reader at it.
@@ -83,7 +86,7 @@ export const load: PageLoad = async ({ params, setHeaders }) => {
 	});
 	const link = (to: { index: number; verse: number } | null) =>
 		to && {
-			label: `${chapterLabel(to.index)}:${to.verse}`,
+			label: `${named(to.index)}:${to.verse}`,
 			href: versePath(c.books, id, to.index, to.verse)
 		};
 	const passageHref = (t: string) =>

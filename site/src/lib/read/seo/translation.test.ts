@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { load } from '../../../routes/read/[translation]/+page';
 import Page from '../../../routes/read/[translation]/+page@.svelte';
 import { core, type TranslationInfo } from '../core';
+import { pageLanguage } from './meta';
 
 type Data = Exclude<Awaited<ReturnType<typeof load>>, void>;
 const pageData = (translation: string) =>
@@ -31,26 +32,31 @@ const licenseRows = new Map(
 );
 
 let infos: TranslationInfo[];
+/** The English translations: a Spanish one's title and description are in Spanish (spanish.test.ts). */
+let english: TranslationInfo[];
 
 beforeAll(async () => {
 	const c = await core();
 	infos = await Promise.all(c.bundled.map((id) => c.load(id)));
 	expect(infos).toHaveLength(9);
+	english = infos.filter((info) => pageLanguage(info) === 'en');
+	expect(english).toHaveLength(7);
 }, 60_000);
 
 describe("a translation's page", () => {
 	it('names the translation and says it can be read online free', async () => {
 		for (const info of infos) {
 			const { meta } = await pageData(info.id);
-			expect(meta.title).toBe(`${info.name} (${info.abbrev}) – Read Online Free | Simply My Bible`);
+			const offer = pageLanguage(info) === 'es' ? 'Leer la Biblia en línea gratis' : 'Read Online Free';
+			expect(meta.title).toBe(`${info.name} (${info.abbrev}) – ${offer} | Simply My Bible`);
 		}
 	});
 
 	it('starts its description with what the translation is, uncut', async () => {
-		for (const info of infos) {
+		for (const info of english) {
 			const { meta, about } = await pageData(info.id);
-			// Names that read without "The": "Young's…", and the Spanish "La Biblia…".
-			const subject = ['ylt', 'bes'].includes(info.id) ? info.name : `The ${info.name}`;
+			// A name that reads without "The": "Young's…".
+			const subject = info.id === 'ylt' ? info.name : `The ${info.name}`;
 			const [lead, rest] = meta.description.split(` ${OFFER}`);
 			expect(lead, info.id).toMatch(new RegExp(`^${subject} \\(${info.abbrev}\\)(, [^,]+,)? is `));
 			expect(about[0].startsWith(lead), info.id).toBe(true);
@@ -93,7 +99,9 @@ describe("a translation's page", () => {
 			expect(section, info.id).toBeDefined();
 			const shown = text(section!);
 			expect(shown).toContain('About this translation');
-			for (const part of data.meta.description.split(` ${OFFER}`)) expect(shown, info.id).toContain(part);
+			// A Spanish translation's description is in Spanish, and the section in English.
+			if (english.includes(info))
+				for (const part of data.meta.description.split(` ${OFFER}`)) expect(shown, info.id).toContain(part);
 			expect(shown).toContain(OFFER);
 			for (const p of data.about) expect(shown).toContain(p);
 			expect(body.indexOf('aria-labelledby="about"')).toBeLessThan(body.indexOf('aria-label="Old Testament"'));

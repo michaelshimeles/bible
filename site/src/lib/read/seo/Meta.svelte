@@ -21,6 +21,7 @@
 		imageAlt,
 		faq,
 		mainEntity,
+		language,
 		tabTitle,
 		type = 'article',
 		noindex = false
@@ -29,7 +30,7 @@
 	const url = $derived(`${SITE_URL}${path}`);
 	const card = $derived(ogTitle ?? title);
 	const picture = $derived(`${SITE_URL}${image ?? '/og.jpg'}`);
-	const ld = $derived(jsonLd({ title, description, path, crumbs, faq, mainEntity }));
+	const ld = $derived(jsonLd({ title, description, path, crumbs, faq, mainEntity, language }));
 </script>
 
 <svelte:head>

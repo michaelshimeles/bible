@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { bookFromSlug, bookPath, bookSlug, chapterPath } from '#lib/read/books.js';
 import { core } from '#lib/read/core.js';
-import { bookTitle, clip, crumbs, runsText } from '#lib/read/seo/meta.js';
+import { bookTitle, clip, crumbs, pageLanguage, runsText } from '#lib/read/seo/meta.js';
+import * as es from '#lib/read/seo/spanish.js';
 import { bookPages } from '#lib/read/seo/pages.js';
 import { contentOptions, defaultTypography } from '#lib/read/settings.js';
 import type { EntryGenerator, PageLoad } from './$types';
@@ -39,16 +40,20 @@ export const load: PageLoad = async ({ params }) => {
 		return b && { name: c.bookName(id, b), href: bookPath(id, b) };
 	};
 	const intro = first.bookTitle && first.bookTitle !== name ? `${first.bookTitle}. ` : '';
+	// A Spanish translation's book is titled and described in Spanish (seo/spanish.ts).
+	const language = pageLanguage(info);
+	const lead =
+		language === 'es'
+			? es.bookDescription(name, book.chapters, info)
+			: `Read the book of ${name} in the ${info.name}, ${book.chapters === 1 ? 'its one chapter' : `all ${book.chapters} chapters`}, free online.`;
 
 	return {
 		meta: {
-			title: bookTitle({ ...book, name }, info.abbrev),
-			description: clip(
-				`${intro}Read the book of ${name} in the ${info.name}, ${book.chapters === 1 ? 'its one chapter' : `all ${book.chapters} chapters`}, free online. ${chapters[0].opening}`,
-				155
-			),
+			title: language === 'es' ? es.bookTitle(name, info) : bookTitle({ ...book, name }, info.abbrev),
+			description: clip(`${intro}${lead} ${chapters[0].opening}`, 155),
 			path: bookPath(id, book),
-			crumbs: crumbs(info, book, undefined, undefined, name)
+			crumbs: crumbs(info, book, undefined, undefined, name),
+			language
 		},
 		info,
 		book: { name, title: first.bookTitle, chapters: book.chapters },

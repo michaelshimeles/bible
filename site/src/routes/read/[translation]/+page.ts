@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { bookPath, chapterPath, translationPath } from '#lib/read/books.js';
 import { chapterLabel, core } from '#lib/read/core.js';
-import { crumbs, translationTitle } from '#lib/read/seo/meta.js';
+import { crumbs, pageLanguage, translationTitle } from '#lib/read/seo/meta.js';
+import * as es from '#lib/read/seo/spanish.js';
 import { translationAbout } from '#lib/read/seo/translation.js';
 import type { EntryGenerator, PageLoad } from './$types';
 
@@ -29,13 +30,16 @@ export const load: PageLoad = async ({ params }) => {
 			.filter((b) => b.newTestament === nt)
 			.map((b) => ({ name: b.name, chapters: b.chapters, href: bookPath(id, b) }));
 	const about = translationAbout(info);
+	// A Spanish translation's page is titled and described in Spanish (seo/spanish.ts).
+	const language = pageLanguage(info);
 
 	return {
 		meta: {
-			title: translationTitle(info.name, info.abbrev),
-			description: about.description,
+			title: language === 'es' ? es.translationTitle(info) : translationTitle(info.name, info.abbrev),
+			description: language === 'es' ? es.translationDescription(info) : about.description,
 			path: translationPath(id),
-			crumbs: crumbs(info)
+			crumbs: crumbs(info),
+			language
 		},
 		info,
 		about: about.paragraphs,
