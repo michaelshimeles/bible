@@ -22,7 +22,17 @@ impl Reference {
     }
 
     pub fn display(&self) -> String {
-        let mut s = format!("{} {}", self.book.ref_name(), self.chapter);
+        self.display_with(self.book.ref_name())
+    }
+
+    /// Formats the reference using the book name from `meta` when its language isn't English.
+    pub fn display_in(&self, meta: &TranslationMeta) -> String {
+        let name = if meta.names_books() { meta.ref_name(self.book) } else { self.book.ref_name() };
+        self.display_with(name)
+    }
+
+    fn display_with(&self, book: &str) -> String {
+        let mut s = format!("{book} {}", self.chapter);
         if let Some(v) = self.verse {
             s.push_str(&format!(":{v}"));
             if let Some(e) = self.verse_end.filter(|&e| e > v) {
@@ -101,6 +111,7 @@ pub struct BookNames {
 /// One book's names, folded as typed keys are ("sanmateo"): lower case, no accents or spaces.
 #[derive(Debug, Clone, Default)]
 struct OwnNames {
+    ordinal: Option<u8>,
     name: String,
     /// The name's later words ("mateo" in "San Mateo"), which can start what's typed too.
     words: Vec<String>,
@@ -117,13 +128,27 @@ impl BookNames {
         let books = BookId::all()
             .map(|b| {
                 let short = meta.book_short(b);
+                let short_lower = short.trim().to_lowercase();
+                let (ordinal, rest) = strip_ordinal(&short_lower);
+                let bare = fold(rest);
+                let name = match ordinal {
+                    Some(n) => format!("{n}{bare}"),
+                    None => bare,
+                };
                 let words = short
                     .split(|c: char| c.is_whitespace() || c == '-')
                     .skip(1)
                     .map(fold)
                     .filter(|w| !w.is_empty() && !w.chars().all(|c| c.is_ascii_digit()))
                     .collect();
-                OwnNames { name: fold(short), words, abbrev: fold(meta.book_abbrev(b)) }
+                let ab_lower = meta.book_abbrev(b).trim().to_lowercase();
+                let (ab_ord, ab_rest) = strip_ordinal(&ab_lower);
+                let ab_bare = fold(ab_rest);
+                let abbrev = match ab_ord {
+                    Some(n) => format!("{n}{ab_bare}"),
+                    None => ab_bare,
+                };
+                OwnNames { ordinal, name, words, abbrev }
             })
             .collect();
         Self { books }
@@ -163,9 +188,15 @@ impl BookNames {
             Some(parts) => {
                 self.book_candidates(&parts.book_key, parts.ordinal).into_iter().map(|(b, _)| b).collect()
             }
-            None => match s.parse::<u8>() {
-                Ok(n @ 1..=3) => {
-                    BookId::all().filter(|b| b.name().starts_with(char::from(b'0' + n))).collect()
+            None => match s.trim_end_matches('.').parse::<u8>() {
+                Ok(n @ 1..=5) => {
+                    let digit = char::from(b'0' + n);
+                    BookId::all()
+                        .filter(|b| {
+                            b.name().starts_with(digit)
+                                || self.books.get(b.index()).is_some_and(|own| own.name.starts_with(digit))
+                        })
+                        .collect()
                 }
                 _ => Vec::new(),
             },
@@ -183,7 +214,7 @@ impl BookNames {
             (key, full_key)
         });
         candidates(key, ordinal, |book, popularity| match &own {
-            Some((key, full_key)) => self.books[book.index()].score(key, full_key, popularity),
+            Some((key, full_key)) => self.books[book.index()].score(key, full_key, ordinal, popularity),
             None => i32::MIN,
         })
     }
@@ -192,7 +223,10 @@ impl BookNames {
 impl OwnNames {
     /// Scored as an English name would be, plus one, so that on a tie the translation's own reading
     /// wins: in Spanish "mc" is Marcos (Mark), where the English aliases read Micah.
-    fn score(&self, key: &str, full_key: &str, popularity: i32) -> i32 {
+    fn score(&self, key: &str, full_key: &str, ordinal: Option<u8>, popularity: i32) -> i32 {
+        if ordinal.is_some() && ordinal != self.ordinal {
+            return i32::MIN;
+        }
         let len = |s: &str| s.chars().count() as i32;
         let bare = self.name.trim_start_matches(|c: char| c.is_ascii_digit());
         let abbrev = self.abbrev.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -257,7 +291,7 @@ pub fn parse_in(input: &str, book: BookId) -> Option<Reference> {
 }
 
 /// The books a type-ahead book filter offers for what's typed, best first: every book in order
-/// when nothing is, the books named with an ordinal for a bare "1"–"3", and otherwise the book
+/// when nothing is, the books named with an ordinal for a bare "1"–"5", and otherwise the book
 /// candidates of a typed reference ("jn", "1co", "song", "revalation"), so the filter and the
 /// jump palette read names the same way. Chapter and verse numbers after the name are ignored.
 pub fn filter_books(input: &str) -> Vec<BookId> {
@@ -270,11 +304,9 @@ struct Parts {
     nums: Vec<u32>,
 }
 
-fn split(input: &str) -> Option<Parts> {
-    let s = input.trim().to_lowercase();
-    let mut rest = s.as_str();
-    let mut ordinal = None;
-    // Leading ordinal: "1", "1st", "first", "i", "ii", "iii".
+/// Strips a leading ordinal ("1", "1.", "1st", "first", "i ", "ii ", "iii ", "4", "5")
+/// from a lower-cased book name or typed input, when followed by letters.
+fn strip_ordinal(s: &str) -> (Option<u8>, &str) {
     for (prefix, n) in [
         ("first ", 1),
         ("second ", 2),
@@ -285,19 +317,29 @@ fn split(input: &str) -> Option<Parts> {
         ("iii ", 3),
         ("ii ", 2),
         ("i ", 1),
+        ("iii.", 3),
+        ("ii.", 2),
+        ("i.", 1),
         ("1", 1),
         ("2", 2),
         ("3", 3),
+        ("4", 4),
+        ("5", 5),
     ] {
-        if let Some(r) = rest.strip_prefix(prefix) {
-            // "1" alone or "1 3" is not an ordinal; "1co", "1 cor" are.
-            if r.trim_start().starts_with(|c: char| c.is_alphabetic()) {
-                ordinal = Some(n);
-                rest = r.trim_start();
-                break;
+        if let Some(r) = s.strip_prefix(prefix) {
+            let after = r.trim_start_matches('.').trim_start();
+            // "1" alone or "1 3" is not an ordinal; "1co", "1 cor", "1. mose", "i reyes" are.
+            if after.starts_with(|c: char| c.is_alphabetic()) {
+                return (Some(n), after);
             }
         }
     }
+    (None, s)
+}
+
+fn split(input: &str) -> Option<Parts> {
+    let s = input.trim().to_lowercase();
+    let (ordinal, rest) = strip_ordinal(&s);
     let letters_end = rest.find(|c: char| c.is_ascii_digit()).unwrap_or(rest.len());
     let book_key: String = rest[..letters_end].chars().filter(|c| c.is_alphanumeric()).collect();
     if book_key.is_empty() {
@@ -332,31 +374,30 @@ fn candidates(key: &str, ordinal: Option<u8>, own: impl Fn(BookId, i32) -> i32) 
     for (i, info) in BOOKS.iter().enumerate() {
         let book = BookId(i as u8);
         let book_ordinal = info.name.chars().next().and_then(|c| c.to_digit(10)).map(|d| d as u8);
-        if ordinal.is_some() && ordinal != book_ordinal {
-            continue;
-        }
-        let name = normalized_name(info);
-        // Name without its ordinal digit, compared against the typed letters.
-        let bare = name.trim_start_matches(|c: char| c.is_ascii_digit());
         let popularity = info.chapters.min(40) as i32 / 4 + if book.0 >= 39 { 3 } else { 0 };
         let mut best = i32::MIN;
-        if info.aliases.contains(&full_key.as_str()) || name == full_key {
-            best = 1000;
-        } else if bare.starts_with(key) {
-            best = 900 - (bare.len() as i32 - key.len() as i32) + popularity;
-        } else if info
-            .aliases
-            .iter()
-            .any(|a| a.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(key))
-        {
-            best = 800 + popularity;
-        } else if key.len() >= 2 && is_subsequence(key, bare) && bare.starts_with(&key[..1]) {
-            best = 600 - (bare.len() as i32 - key.len() as i32) + popularity;
-        } else if key.len() >= 4 {
-            let d = damerau_levenshtein(key, bare)
-                .min(damerau_levenshtein(key, &bare[..bare.len().min(key.len())]));
-            if d <= 2 {
-                best = 500 - 60 * d as i32 + popularity;
+        if ordinal.is_none() || ordinal == book_ordinal {
+            let name = normalized_name(info);
+            // Name without its ordinal digit, compared against the typed letters.
+            let bare = name.trim_start_matches(|c: char| c.is_ascii_digit());
+            if info.aliases.contains(&full_key.as_str()) || name == full_key {
+                best = 1000;
+            } else if bare.starts_with(key) {
+                best = 900 - (bare.len() as i32 - key.len() as i32) + popularity;
+            } else if info
+                .aliases
+                .iter()
+                .any(|a| a.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(key))
+            {
+                best = 800 + popularity;
+            } else if key.len() >= 2 && is_subsequence(key, bare) && bare.starts_with(&key[..1]) {
+                best = 600 - (bare.len() as i32 - key.len() as i32) + popularity;
+            } else if key.len() >= 4 {
+                let d = damerau_levenshtein(key, bare)
+                    .min(damerau_levenshtein(key, &bare[..bare.len().min(key.len())]));
+                if d <= 2 {
+                    best = 500 - 60 * d as i32 + popularity;
+                }
             }
         }
         best = best.max(own(book, popularity));
@@ -598,6 +639,49 @@ mod tests {
             assert_eq!(p("Jonás 2"), "Jonah 2", "{id}");
             assert_eq!(p("mc 1"), "Mark 1", "{id}");
         }
+    }
+
+    #[test]
+    fn german_ordinals_and_names() {
+        let mut b = crate::model::TranslationBuilder::new(TranslationMeta {
+            language: "de".into(),
+            ..Default::default()
+        });
+        for (code, short, abbrev) in [
+            ("GEN", "1. Mose", "1Mo"),
+            ("EXO", "2. Mose", "2Mo"),
+            ("LEV", "3. Mose", "3Mo"),
+            ("NUM", "4. Mose", "4Mo"),
+            ("DEU", "5. Mose", "5Mo"),
+            ("JHN", "Johannes", "Joh"),
+            ("REV", "Offenbarung", "Offb"),
+        ] {
+            let book = BookId::from_code(code).unwrap();
+            b.set_book_title(book, Some(short), None);
+            b.set_book_abbrev(book, abbrev);
+        }
+        let names = BookNames::of(&b.finish().meta);
+        let p = |s: &str| names.parse(s).map(|r| r.display()).unwrap_or_else(|| "-".into());
+        assert_eq!(p("1. Mose 1:1"), "Genesis 1:1");
+        assert_eq!(p("1mo 1"), "Genesis 1");
+        assert_eq!(p("4. Mose 6:24"), "Numbers 6:24");
+        assert_eq!(p("5 mose 6:4"), "Deuteronomy 6:4");
+        assert_eq!(p("Joh 3:16"), "John 3:16");
+        assert_eq!(p("Offb 21"), "Revelation 21");
+        assert!(names.filter_books("4").contains(&BookId::from_code("NUM").unwrap()));
+        assert!(names.filter_books("4.").contains(&BookId::from_code("NUM").unwrap()));
+        assert!(names.filter_books("5").contains(&BookId::from_code("DEU").unwrap()));
+
+        // Roman-numbered short names (e.g. "I Reyes") match both Roman and Arabic ordinals.
+        let mut rb = crate::model::TranslationBuilder::new(TranslationMeta {
+            language: "es".into(),
+            ..Default::default()
+        });
+        let kgs1 = BookId::from_code("1KI").unwrap();
+        rb.set_book_title(kgs1, Some("I Reyes"), None);
+        let rnames = BookNames::of(&rb.finish().meta);
+        assert_eq!(rnames.parse("I Reyes 2").unwrap().display(), "1 Kings 2");
+        assert_eq!(rnames.parse("1 Reyes 2").unwrap().display(), "1 Kings 2");
     }
 
     #[test]

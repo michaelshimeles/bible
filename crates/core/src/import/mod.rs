@@ -41,8 +41,42 @@ pub struct ImportOptions {
     pub id: Option<String>,
     pub abbrev: Option<String>,
     pub name: Option<String>,
+    /// BCP-47 language tag (e.g. `"de"`, `"es"`). Overrides detected language when set.
+    pub language: Option<String>,
     /// Unlock key for locked SWORD modules.
     pub unlock_key: Option<String>,
+}
+
+/// Normalizes ISO-639-2/3 primary codes and BCP-47 separators (`_` → `-`) to lower-case BCP-47
+/// tags so `TranslationMeta::names_books()` and UI labels recognize imported languages while
+/// preserving any region/script subtags (e.g. `"deu_AT"` → `"de-at"`).
+fn normalize_language(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let mut parts = trimmed.split(['-', '_']).filter(|s| !s.is_empty());
+    let Some(first) = parts.next() else { return String::new() };
+    let primary_lower = first.to_ascii_lowercase();
+    let primary = match primary_lower.as_str() {
+        "eng" => "en",
+        "ger" | "deu" => "de",
+        "spa" => "es",
+        "fra" | "fre" => "fr",
+        "por" => "pt",
+        "ita" => "it",
+        "nld" | "dut" => "nl",
+        "lat" => "la",
+        "ell" | "gre" | "grc" => "el",
+        "heb" | "hbo" => "he",
+        _ => primary_lower.as_str(),
+    };
+    let mut out = primary.to_string();
+    for sub in parts {
+        out.push('-');
+        out.push_str(&sub.to_ascii_lowercase());
+    }
+    out
 }
 
 pub struct Imported {
@@ -341,6 +375,7 @@ fn import_source(src: Source, opts: &ImportOptions, progress: &Arc<Progress>) ->
     }));
     let mut detected_name = String::new();
     let mut detected_abbrev = String::new();
+    let mut detected_language = String::new();
     let mut rights = String::new();
     match format {
         Format::Usfm => {
@@ -375,11 +410,13 @@ fn import_source(src: Source, opts: &ImportOptions, progress: &Arc<Progress>) ->
                 h.feed(&text);
                 detected_name = h.work.title.clone();
                 detected_abbrev = h.work.abbrev.clone();
+                detected_language = h.work.language.clone();
                 rights = h.work.rights.clone();
             } else {
                 let info = zefania::read(&mut b, &text);
                 detected_name = info.title;
                 detected_abbrev = info.abbrev;
+                detected_language = info.language;
                 rights = info.rights;
             }
         }
@@ -389,6 +426,7 @@ fn import_source(src: Source, opts: &ImportOptions, progress: &Arc<Progress>) ->
             let conf = sword::SwordConf::parse(&text_of(conf_bytes)).with_context(|| conf_name.clone())?;
             detected_name = conf.description();
             detected_abbrev = conf.get("Abbreviation").unwrap_or(&conf.module).to_string();
+            detected_language = conf.get("Lang").unwrap_or_default().to_string();
             rights = conf.copyright();
             let files = sword::MemFiles(src.files.clone());
             sword::read_module(&mut b, &conf, &files, opts.unlock_key.as_deref())?;
@@ -414,10 +452,21 @@ fn import_source(src: Source, opts: &ImportOptions, progress: &Arc<Progress>) ->
         .filter(|s| !s.trim().is_empty())
         .or_else(|| (!detected_name.is_empty()).then(|| detected_name.clone()))
         .unwrap_or_else(|| stem.clone());
+    let language = opts
+        .language
+        .as_deref()
+        .map(normalize_language)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            let l = normalize_language(&detected_language);
+            (!l.is_empty()).then_some(l)
+        })
+        .unwrap_or_else(|| "en".into());
     meta = TranslationMeta {
         id: opts.id.clone().unwrap_or_else(|| slug(&abbrev)),
         abbrev,
         name,
+        language,
         license: "Imported by you for personal use; not distributed with bible-rs".into(),
         copyright: rights,
         source: format!("{} ({})", src.label, format.name()),
@@ -541,6 +590,50 @@ mod tests {
         let bad = d.join("bad.txt");
         std::fs::write(&bad, "hello").unwrap();
         assert!(import_path(&bad, &ImportOptions::default()).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn preserves_zefania_language_and_book_abbrevs() {
+        let d = tmp("zef-de");
+        let zef = d.join("de.xml");
+        std::fs::write(
+            &zef,
+            r#"<XMLBIBLE><INFORMATION><title>NeÜ</title><language>ger</language></INFORMATION>
+<BIBLEBOOK bnumber="1" bname="1. Mose" bsname="1Mo"><CHAPTER cnumber="1"><VERS vnumber="1">Im Anfang</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>"#,
+        )
+        .unwrap();
+        let imp = import_path(&zef, &ImportOptions::default()).unwrap();
+        assert_eq!(imp.translation.meta.language, "de");
+        assert!(imp.translation.meta.names_books());
+        assert_eq!(imp.translation.meta.book_short(BookId::GENESIS), "1. Mose");
+        assert_eq!(imp.translation.meta.book_abbrev(BookId::GENESIS), "1Mo");
+
+        // Explicit option overrides detected language; 3-letter codes keep region subtags.
+        let imp_override =
+            import_path(&zef, &ImportOptions { language: Some("deu_AT".into()), ..Default::default() })
+                .unwrap();
+        assert_eq!(imp_override.translation.meta.language, "de-at");
+        assert_eq!(normalize_language("eng-GB"), "en-gb");
+
+        // OSIS <language> and xml:lang detection + Joel 4 per-verse handling.
+        let osis = d.join("de.osis");
+        std::fs::write(
+            &osis,
+            r#"<osis><osisText xml:lang="de"><header><work><title>DE OSIS</title></work></header>
+<div type="book" osisID="Joel">
+<chapter osisID="Joel.2"><verse osisID="Joel.2.27">j2:27</verse></chapter>
+<chapter osisID="Joel.3"><verse osisID="Joel.3.1">j3:1</verse></chapter>
+<chapter osisID="Joel.4"><verse osisID="Joel.4.1">j4:1</verse><verse osisID="Joel.4.2">j4:2</verse></chapter>
+</div></osisText></osis>"#,
+        )
+        .unwrap();
+        let imp_osis = import_path(&osis, &ImportOptions::default()).unwrap();
+        assert_eq!(imp_osis.translation.meta.language, "de");
+        let joel = BookId::from_code("JOL").unwrap();
+        assert_eq!(imp_osis.translation.find(VerseRef::new(joel, 2, 28)).unwrap().text, "j3:1");
+        assert_eq!(imp_osis.translation.find(VerseRef::new(joel, 3, 1)).unwrap().text, "j4:1");
+        assert_eq!(imp_osis.translation.find(VerseRef::new(joel, 3, 2)).unwrap().text, "j4:2");
         let _ = std::fs::remove_dir_all(&d);
     }
 

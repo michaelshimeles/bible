@@ -87,8 +87,8 @@ impl TranslationMeta {
     }
 
     /// Whether the book names this translation spells are its own language's ("Juan",
-    /// "Apocalipsis") rather than the English canon's. English translations, and imports, whose
-    /// language isn't recorded, keep the English names for abbreviations and typed references.
+    /// "Apocalipsis") rather than the English canon's. English translations, and imports without
+    /// a recorded language, keep the English names for abbreviations and typed references.
     pub fn names_books(&self) -> bool {
         let lang = self.language.split(['-', '_']).next().unwrap_or("");
         !lang.is_empty() && !lang.eq_ignore_ascii_case("en")
@@ -430,6 +430,7 @@ pub struct TranslationBuilder {
 
     book: Option<BookId>,
     chapter: Option<ChapterIdx>,
+    joel_folded: bool,
     in_verse: bool,
     verse_start: usize,
     cur_marks: Vec<Mark>,
@@ -460,6 +461,7 @@ impl TranslationBuilder {
             spans: Vec::new(),
             book: None,
             chapter: None,
+            joel_folded: false,
             in_verse: false,
             verse_start: 0,
             cur_marks: Vec::new(),
@@ -530,6 +532,39 @@ impl TranslationBuilder {
     /// Starts a chapter of the current book. Returns `false` (and ignores the chapter's text)
     /// if it falls outside the canonical grid.
     pub fn begin_chapter(&mut self, chapter: u32) -> bool {
+        // Hebrew / German / Luther Bibles split Joel into 4 chapters (ch 3 = KJV 2:28–32,
+        // ch 4 = KJV 3:1–21). When chapter 4 arrives, fold chapter 3 onto chapter 2 once and
+        // stream chapter 4 into canonical chapter 3 so no verses are dropped.
+        if chapter == 4
+            && let Some(joel) = self.book
+            && joel.info().code == "JOL"
+            && let (Some(joel2), Some(joel3)) = (ChapterIdx::new(joel, 2), ChapterIdx::new(joel, 3))
+        {
+            if self.joel_folded {
+                if self.chapter == Some(joel3) {
+                    return true;
+                }
+                self.end_verse();
+                self.pending_marks.retain(|(k, _, _)| k.has_text());
+                self.chapter = Some(joel3);
+                return true;
+            }
+            self.end_verse();
+            self.pending_marks.retain(|(k, _, _)| k.has_text());
+            let offset = 27u8;
+            self.seen.retain(|&(c, _)| c != joel3.0);
+            for (c, v) in &mut self.verses {
+                if *c == joel3 {
+                    *c = joel2;
+                    v.number = v.number.saturating_add(offset);
+                    v.number_end = v.number_end.saturating_add(offset);
+                    self.seen.insert((joel2.0, v.number));
+                }
+            }
+            self.joel_folded = true;
+            self.chapter = Some(joel3);
+            return true;
+        }
         self.end_verse();
         // Breaks left over from the previous chapter are meaningless; headings may precede `\c`.
         self.pending_marks.retain(|(k, _, _)| k.has_text());
@@ -723,6 +758,29 @@ impl TranslationBuilder {
         // Drop verses that never received text (e.g. omitted verses with only a footnote).
         let mut verses = std::mem::take(&mut self.verses);
         verses.retain(|(_, v)| v.text_len > 0);
+        // Hebrew / German / Luther Bibles fold Malachi 4:1–6 into Malachi 3:19–24.
+        // If canonical Malachi 4 is empty and Malachi 3 extends past verse 18, split it into ch 4.
+        if let Some(mal) = BookId::from_code("MAL")
+            && let (Some(mal3), Some(mal4)) = (ChapterIdx::new(mal, 3), ChapterIdx::new(mal, 4))
+            && !verses.iter().any(|(c, _)| *c == mal4)
+            && verses.iter().any(|(c, v)| *c == mal3 && v.number_end > 18)
+        {
+            let mut bridged = Vec::new();
+            for (c, v) in &mut verses {
+                if *c == mal3 && v.number > 18 {
+                    *c = mal4;
+                    v.number -= 18;
+                    v.number_end = v.number_end.saturating_sub(18).max(v.number);
+                } else if *c == mal3 && v.number_end > 18 {
+                    let mut ch4_copy = *v;
+                    ch4_copy.number = 1;
+                    ch4_copy.number_end -= 18;
+                    v.number_end = 18;
+                    bridged.push((mal4, ch4_copy));
+                }
+            }
+            verses.extend(bridged);
+        }
         verses.sort_by_key(|(c, v)| (c.0, v.number));
         let mut chapter_start = vec![0u32; CHAPTER_COUNT + 1];
         let mut vi = 0usize;
@@ -892,5 +950,71 @@ mod tests {
         assert!(!t.has_chapter(ChapterIdx(1)));
         assert_eq!(t.chapter_of(1), ChapterIdx(0));
         assert_eq!(t.last_verse(ChapterIdx(0)), 3);
+    }
+
+    #[test]
+    fn remaps_hebrew_german_joel_and_malachi_chapters() {
+        let mut b = TranslationBuilder::new(meta());
+        let joel = BookId::from_code("JOL").unwrap();
+        b.begin_book(joel);
+        b.begin_chapter(2);
+        for v in 1..=27 {
+            b.begin_verse(v, v);
+            b.text(&format!("j2:{v}"));
+        }
+        b.begin_chapter(3);
+        for v in 1..=5 {
+            b.begin_verse(v, v);
+            b.text(&format!("j3:{v}"));
+        }
+        assert!(b.begin_chapter(4));
+        b.begin_verse(1, 1);
+        b.text("j4:1");
+        // Calling begin_chapter(4) again (as OSIS does per verse) must not fold chapter 3 a second time.
+        assert!(b.begin_chapter(4));
+        b.begin_verse(2, 2);
+        b.text("j4:2");
+
+        let mal = BookId::from_code("MAL").unwrap();
+        b.begin_book(mal);
+        b.begin_chapter(3);
+        for v in 1..=24 {
+            b.begin_verse(v, v);
+            b.text(&format!("m3:{v}"));
+        }
+
+        assert!(b.warnings.is_empty(), "{:?}", b.warnings);
+        let t = b.finish();
+        assert_eq!(t.find(VerseRef::new(joel, 2, 28)).unwrap().text, "j3:1");
+        assert_eq!(t.find(VerseRef::new(joel, 2, 32)).unwrap().text, "j3:5");
+        assert!(t.find(VerseRef::new(joel, 2, 33)).is_none());
+        assert_eq!(t.find(VerseRef::new(joel, 3, 1)).unwrap().text, "j4:1");
+        assert_eq!(t.find(VerseRef::new(joel, 3, 2)).unwrap().text, "j4:2");
+        assert_eq!(t.find(VerseRef::new(mal, 3, 18)).unwrap().text, "m3:18");
+        assert_eq!(t.find(VerseRef::new(mal, 4, 1)).unwrap().text, "m3:19");
+        assert_eq!(t.find(VerseRef::new(mal, 4, 6)).unwrap().text, "m3:24");
+
+        // Partial Joel 2 (missing v27) still shifts Joel 3:1 to KJV 2:28, and a bridged
+        // Malachi 3:18-19 remains reachable at both Malachi 3:18 and Malachi 4:1.
+        let mut partial = TranslationBuilder::new(meta());
+        partial.begin_book(joel);
+        partial.begin_chapter(2);
+        partial.begin_verse(26, 26);
+        partial.text("j2:26");
+        partial.begin_chapter(3);
+        partial.begin_verse(1, 1);
+        partial.text("j3:1");
+        partial.begin_chapter(4);
+        partial.begin_verse(1, 1);
+        partial.text("j4:1");
+        partial.begin_book(mal);
+        partial.begin_chapter(3);
+        partial.begin_verse(18, 19);
+        partial.text("m3:18-19");
+        let pt = partial.finish();
+        assert_eq!(pt.find(VerseRef::new(joel, 2, 28)).unwrap().text, "j3:1");
+        assert!(pt.find(VerseRef::new(joel, 2, 27)).is_none());
+        assert_eq!(pt.find(VerseRef::new(mal, 3, 18)).unwrap().text, "m3:18-19");
+        assert_eq!(pt.find(VerseRef::new(mal, 4, 1)).unwrap().text, "m3:18-19");
     }
 }

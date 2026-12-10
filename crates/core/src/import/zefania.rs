@@ -59,6 +59,9 @@ pub fn read(b: &mut TranslationBuilder, src: &str) -> ZefaniaInfo {
                                 b.begin_book(book);
                                 let short = attr(attrs, "bname");
                                 b.set_book_title(book, short.as_deref(), None);
+                                if let Some(abbrev) = attr(attrs, "bsname") {
+                                    b.set_book_abbrev(book, &abbrev);
+                                }
                             }
                             None => {
                                 skip_book = true;
