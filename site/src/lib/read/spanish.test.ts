@@ -61,9 +61,10 @@ describe('the Spanish translations', () => {
 		expect(data.label).toBe('Juan 3');
 		expect(data.short).toBe('Jn 3');
 		expect(data.path).toBe('/read/rv1909/john/3');
-		expect(data.title).toBe('Juan 3 RV1909 – Read the Full Chapter | Simply My Bible');
+		// In Spanish for search engines (seo/spanish.test.ts).
+		expect(data.title).toBe('Juan 3 – Reina-Valera 1909 (RV1909) | Simply My Bible');
 		expect(data.description.startsWith('Juan 3 (RV1909): ')).toBe(true);
-		expect(names(data.crumbs)).toEqual(['Home', 'RV1909', 'Juan', '3']);
+		expect(names(data.crumbs)).toEqual(['Inicio', 'RV1909', 'Juan', '3']);
 		expect(data.crumbs[2].path).toBe('/read/rv1909/john');
 		expect(data.content.bookName).toBe('Juan');
 	});
@@ -79,11 +80,11 @@ describe('the Spanish translations', () => {
 	it("give a book page the book's and its chapters' Spanish names", async () => {
 		const data = await book({ translation: 'rv1909', book: 'acts' });
 		expect(data.book.name).toBe('Hechos');
-		expect(data.meta.title).toBe('The Book of Hechos (RV1909) – All 28 Chapters | Simply My Bible');
+		expect(data.meta.title).toBe('Hechos – Reina-Valera 1909 (RV1909) | Simply My Bible');
 		expect(data.meta.path).toBe('/read/rv1909/acts');
 		expect(data.chapters[0]).toMatchObject({ label: 'Hechos 1', href: '/read/rv1909/acts/1' });
 		expect(data.prev).toEqual({ name: 'Juan', href: '/read/rv1909/john' });
-		expect(names(data.meta.crumbs)).toEqual(['Home', 'RV1909', 'Hechos']);
+		expect(names(data.meta.crumbs)).toEqual(['Inicio', 'RV1909', 'Hechos']);
 
 		const kjv = await book({ translation: 'kjv', book: 'acts' });
 		expect(kjv.book.name).toBe('Acts');

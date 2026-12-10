@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { bookOf, chapterFromPath, chapterPath } from '#lib/read/books.js';
 import { core, DEFAULT_CHAPTER, DEFAULT_TRANSLATION } from '#lib/read/core.js';
-import { chapterDescription, chapterTitle, crumbs, readerMeta } from '#lib/read/seo/meta.js';
+import { chapterDescription, chapterTitle, crumbs, pageLanguage, readerMeta } from '#lib/read/seo/meta.js';
+import * as es from '#lib/read/seo/spanish.js';
 import { contentOptions, defaultTypography } from '#lib/read/settings.js';
 import type { LayoutServerLoad } from './$types';
 
@@ -38,7 +39,8 @@ export const load: LayoutServerLoad = async ({ params }) => {
 		path: chapterPath(c.books, translation, chapter),
 		label,
 		short: `${c.bookAbbrev(translation, book)} ${n}`,
-		title: chapterTitle(label, info.abbrev),
+		// In Spanish for a Spanish text (seo/spanish.ts).
+		title: pageLanguage(info) === 'es' ? es.chapterTitle(label, info) : chapterTitle(label, info.abbrev),
 		description: chapterDescription(label, info.abbrev, c.verses(translation, chapter)),
 		crumbs: crumbs(info, book, n, undefined, c.bookName(translation, book)),
 		...(params.book ? {} : readerMeta(translations))

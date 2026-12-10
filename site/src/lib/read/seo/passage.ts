@@ -20,7 +20,7 @@ export interface Passage {
 	chapter: number;
 	span: VerseSpan;
 	refs: VerseRef[];
-	/** "John 3:16", "John 3:16–18". */
+	/** "John 3:16", "John 3:16–18"; "Juan 3:16" in a Spanish text. */
 	label: string;
 	/** The page's address. */
 	path: string;
@@ -69,6 +69,8 @@ export async function findPassage(
 	const verses = all.slice(from, to + 1);
 	return {
 		...base,
+		// The book as the translation names it, now it has loaded ("Juan 3:16").
+		label: spanLabel(c.chapterLabel(id, index), span),
 		info,
 		indexed: VERSE_PAGES.includes(id) && span.from === span.to,
 		verses,

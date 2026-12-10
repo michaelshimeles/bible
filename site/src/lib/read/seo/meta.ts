@@ -47,7 +47,18 @@ export function clip(text: string, max: number): string {
 const TITLE = 60;
 
 /** What ends every title. */
-const BRAND = ` | ${SITE_NAME}`;
+export const BRAND = ` | ${SITE_NAME}`;
+
+/**
+ * The language a translation's pages are written in for search engines, from the translation's
+ * own (crates/core/src/bundled.rs): Spanish for a Spanish text, whose titles and descriptions
+ * spanish.ts writes, and English for every other. The <html> tag (hooks.server.ts), the JSON-LD
+ * and the breadcrumbs follow it.
+ */
+export type PageLanguage = 'en' | 'es';
+
+export const pageLanguage = (translation: { language?: string } | undefined): PageLanguage =>
+	translation?.language?.split(/[-_]/)[0].toLowerCase() === 'es' ? 'es' : 'en';
 
 export const chapterTitle = (label: string, abbrev: string) => `${label} ${abbrev} – Read the Full Chapter${BRAND}`;
 
@@ -106,17 +117,17 @@ export interface Crumb {
 	path: string;
 }
 
-/** Home › KJV › John › 3 › 16, as far as the page goes. */
+/** Home › KJV › John › 3 › 16, as far as the page goes; Inicio › RV1909 › Juan… in Spanish. */
 /** `name` is the book as the translation names it ("Juan"); its address keeps the English name. */
 export function crumbs(
-	translation: { id: string; abbrev: string },
+	translation: { id: string; abbrev: string; language?: string },
 	book?: Book,
 	chapter?: number,
 	verse?: number,
 	name = book?.name
 ): Crumb[] {
 	const out: Crumb[] = [
-		{ name: 'Home', path: '/' },
+		{ name: pageLanguage(translation) === 'es' ? 'Inicio' : 'Home', path: '/' },
 		{ name: translation.abbrev, path: translationPath(translation.id) }
 	];
 	if (!book) return out;
@@ -144,6 +155,8 @@ export interface PageMeta {
 	faq?: { question: string; answer: string }[];
 	/** What the page is about, as a node of its own that its WebPage points at (the Mac app on /download). */
 	mainEntity?: { '@type': string; '@id': string };
+	/** The page's language, its WebPage's inLanguage: English unless its translation is Spanish. */
+	language?: PageLanguage;
 }
 
 /** The page as a WebPage of the site, with its breadcrumb trail: a <script> for the <head>. */
@@ -160,7 +173,7 @@ export function jsonLd(page: PageMeta): string {
 				url,
 				name: page.title,
 				description: page.description,
-				inLanguage: 'en',
+				inLanguage: page.language ?? 'en',
 				isPartOf: { '@id': site },
 				breadcrumb: { '@id': `${url}#breadcrumb` },
 				...(page.mainEntity ? { mainEntity: { '@id': page.mainEntity['@id'] } } : {})
