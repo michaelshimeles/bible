@@ -6,7 +6,8 @@
 	links itself (ui/follow.ts); the trail goes to the book's and the translation's pages, which an
 	imported or a live translation doesn't have. On /read, which names no chapter, `browse` adds links
 	to every translation's page, a dozen books' pages and the topics, from seo/browse.ts. A second bar
-	links to each verse's own page, in a translation whose verses have them (seo/pages.ts).
+	links to each verse's own page, in a translation whose verses have them (seo/pages.ts), and a third
+	to the topic pages that list the chapter's verses (topics/index.ts).
 -->
 <script lang="ts">
 	import { getApp } from '../app.svelte';
@@ -15,11 +16,12 @@
 	import { BOOKS_IN, bookLinks, topicsLink, translationLinks } from '../seo/browse';
 	import { hasVersePages } from '../seo/pages';
 	import { follow } from '../ui/follow';
+	import type { TopicLink } from '#lib/topics/index.js';
 
 	interface Props {
 		browse?: boolean;
-		/** The chapter in the address and its verses with pages, from the server (Shell.svelte). */
-		page?: { translation: string; chapter: number; verses: number[] };
+		/** The chapter in the address, its verses with pages and its topics, from the server (Shell.svelte). */
+		page?: { translation: string; chapter: number; verses: number[]; topics: TopicLink[] };
 	}
 
 	let { browse = false, page }: Props = $props();
@@ -38,6 +40,9 @@
 		if (all) return app.core && hasVersePages(app.core.bundled, id) ? all.map((v) => v.number) : [];
 		return page && page.translation === id && page.chapter === here ? page.verses : [];
 	});
+	/** The topics that list the chapter's verses. The reader doesn't have the topics, so these are the
+	 *  server's, for the page's own chapter only. */
+	const topics = $derived(page && page.translation === id && page.chapter === here ? page.topics : []);
 </script>
 
 <nav class="links" aria-label="Chapter navigation">
@@ -113,6 +118,18 @@
 		<ul>
 			{#each verses as v (v)}
 				<li><a href={versePath(app.books, id, here, v)}><span class="unseen">{name(here)}:</span>{v}</a></li>
+			{/each}
+		</ul>
+	</nav>
+{/if}
+
+<!-- Each topic's name, and which of the chapter's verses it lists ("Prayer (verse 3)"). -->
+{#if topics.length}
+	<nav class="links" aria-label="Topics in {name(here)}" data-sveltekit-reload>
+		<p>Topics in {name(here)}:</p>
+		<ul>
+			{#each topics as t (t.href)}
+				<li><a href={t.href}>{t.name}</a> ({t.verses})</li>
 			{/each}
 		</ul>
 	</nav>

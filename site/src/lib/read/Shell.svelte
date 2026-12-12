@@ -11,6 +11,7 @@
 	import { chapterLabel, type BibleSection, type ChapterContent, type TranslationInfo } from './core';
 	import { NLT_ID } from './nlt';
 	import { chapterOpened, track } from '#lib/posthog.js';
+	import type { TopicLink } from '#lib/topics/index.js';
 	import Meta from './seo/Meta.svelte';
 	import { chapterTitle, pageLanguage, type Crumb } from './seo/meta';
 	import * as es from './seo/spanish';
@@ -56,6 +57,8 @@
 			crumbs: Crumb[];
 			/** The numbers of the chapter's verses that have pages of their own (seo/pages.ts). */
 			verses: number[];
+			/** The topics that list the chapter's verses (topics/index.ts). */
+			topics: TopicLink[];
 			/** The link preview's kind. /read is a website, a chapter page an article. */
 			type?: 'article' | 'website';
 		};
@@ -390,7 +393,7 @@
 		{#if app.shortcuts}<ShortcutsOverlay />{/if}
 		<PageLinks
 			browse={data.restore}
-			page={{ translation: data.translation, chapter: data.chapter, verses: data.verses }}
+			page={{ translation: data.translation, chapter: data.chapter, verses: data.verses, topics: data.topics }}
 		/>
 	{/if}
 	{#if app.coreError}
