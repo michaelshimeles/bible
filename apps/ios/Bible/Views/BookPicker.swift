@@ -171,7 +171,7 @@ struct ChapterGrid: View {
     let go: (Int) -> Void
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 8)], spacing: 8) {
+        ChapterCells(minimum: 48, spacing: 8) {
             ForEach(1...Int(book.chapters), id: \.self) { n in
                 let index = Int(book.firstChapter) + n - 1
                 let current = index == reading
@@ -196,4 +196,48 @@ struct ChapterGrid: View {
 
     /// The scroll id of a chapter's cell.
     static func id(_ chapter: Int) -> String { "chapter-\(chapter)" }
+}
+
+/// Equal cells in as many columns of at least `minimum` points as fit the width, as a lazy grid's
+/// adaptive columns place them, but not lazy. With a lazy grid in the open book's row, scrolling
+/// the list to that row as the Books sheet opened crashed the app in a UIKit layout loop on iPad
+/// at accessibility text sizes.
+struct ChapterCells: Layout {
+    var minimum: CGFloat = 48
+    var spacing: CGFloat = 8
+
+    private func grid(_ width: CGFloat) -> (columns: Int, cell: CGFloat) {
+        let columns = max(1, Int((width + spacing) / (minimum + spacing)))
+        return (columns, max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)))
+    }
+
+    private func rowHeights(_ subviews: Subviews, columns: Int, cell: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height }
+                .max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? (minimum + spacing) * 6 - spacing
+        let (columns, cell) = grid(width)
+        let rows = rowHeights(subviews, columns: columns, cell: cell)
+        return CGSize(width: width, height: rows.reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (columns, cell) = grid(bounds.width)
+        var y = bounds.minY
+        for (row, height) in rowHeights(subviews, columns: columns, cell: cell).enumerated() {
+            for column in 0..<columns {
+                let i = row * columns + column
+                guard i < subviews.count else { break }
+                let x = bounds.minX + CGFloat(column) * (cell + spacing)
+                subviews[i].place(
+                    at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: cell, height: height))
+            }
+            y += height + spacing
+        }
+    }
 }
