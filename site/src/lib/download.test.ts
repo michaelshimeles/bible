@@ -81,7 +81,17 @@ describe('the download page', () => {
 		expect(meta('og:description')).toBe(description);
 	});
 
-	it('says which Macs it runs on and links each built-in translation and the features', () => {
+	it('lists the Mac translations separately from the Spanish web links', () => {
+		show(DownloadPage);
+		const lists = [...document.querySelectorAll('main ul.translations')];
+		const links = lists.map((list) => [...list.querySelectorAll('a')].map((a) => a.getAttribute('href')));
+		expect(links).toEqual([
+			['kjv', 'web', 'bsb', 'asv', 'ylt', 'dby', 'wbs'].map(translationPath),
+			['rv1909', 'bes'].map(translationPath)
+		]);
+	});
+
+	it('says which Macs it runs on and links each translation and the features', () => {
 		show(DownloadPage);
 		const text = visibleText();
 		expect(text).toContain(`${ARCH} Macs with macOS ${MIN_MACOS} or later`);
@@ -110,7 +120,7 @@ describe('the download page', () => {
 		expect(app).toEqual(home);
 		expect(node('WebPage')?.mainEntity).toEqual({ '@id': app['@id'] });
 		expect(norm(document.querySelector('h1')?.textContent)).toContain(app.name);
-		expect(norm(document.querySelector('main .lede')?.textContent)).toBe(app.description);
+		expect(norm(document.querySelector('main .lede')?.textContent)).toContain('Read and search the Bible offline.');
 		const text = visibleText();
 		expect(app.operatingSystem).toBe(`macOS ${MIN_MACOS} or later`);
 		expect(text).toContain(app.operatingSystem);

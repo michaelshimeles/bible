@@ -19,15 +19,13 @@
 
 	// The homepage's title leads with the site's name, which every other title ends with.
 	const title = `${SITE_NAME} – Free Bible App for Mac and the Web`;
-	// The hero's intro shows these two sentences as they are, so the search snippet and the JSON-LD
-	// say what the page says. The first is the Mac app's description, which /download shows too.
+	// The search snippet and link previews share this description.
 	const description = `${MAC_APP.description} Or read free in your browser, on phones and tablets too.`;
 	const url = `${SITE_URL}/`;
 	const image = `${SITE_URL}/og.jpg`;
 	const imageAlt = `The ${NAME} app icon and name beside the reader open at John 1`;
 
-	// The site, this page, and the Mac app it offers. Each value is on the page: the app's name in
-	// the nav, its description in the intro, the price, version and macOS under the buttons.
+	// The site, this page and the Mac app it offers.
 	const graph = JSON.stringify({
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -54,36 +52,36 @@
 
 	const reading = [
 		{
-			title: 'Typeset for reading',
-			body: 'Literata at a comfortable measure, with superscript verse numbers, poetry that keeps its lines, LORD in small capitals and the words of Christ in red. Paragraphs or a verse per line.',
+			title: 'Focus on the passage',
+			body: 'Read in paragraphs or give each verse its own line. Turn on Focus Mode to hide the sidebar and make the text larger.',
 			Visual: TypesetCard
 		},
 		{
-			title: 'Light, sepia and dark',
-			body: 'Three themes made for long reading, from white paper to warm sepia to a soft dark. ⇧⌘L switches between them, and the size, spacing and measure are yours to set.',
+			title: 'Make the page easy to read',
+			body: 'Choose a light page, warm sepia or a dark background for reading at night. Adjust the size of the text and the space between lines.',
 			Visual: ThemesCard
 		}
 	];
 
 	const study = [
 		{
-			title: 'Jump anywhere',
-			body: 'Press ⌘K and type a reference the way you’d write it: jn 3:16, Rom 8, 1co13, even revalation 21. Recent places, translations and commands come up too.',
+			title: 'Jump to a chapter or verse',
+			body: 'On your Mac, press ⌘K, type jn 3:16 and press Return to open John 3:16. You can also choose a chapter you read recently.',
 			Visual: JumpCard
 		},
 		{
-			title: 'Search as you type',
-			body: 'Every verse is searched as you type, in under 2 ms. Quote a phrase, put a minus before a word to leave it out, and search the whole Bible, one testament or one book.',
+			title: 'Find a verse fast',
+			body: 'Remember a few words but not the reference? Search the whole Bible or just one book. Matching verses appear as you type.',
 			Visual: SearchCard
 		},
 		{
-			title: 'Highlights and notes',
-			body: 'Highlight in six colours, write notes in the margin, bookmark verses and follow a reading plan. It all stays in a file on your Mac, and exports to Markdown or JSON.',
+			title: 'Keep a note beside a verse',
+			body: 'Highlight a verse, bookmark it or jot down a question. The app saves your private notes on your Mac. On the web, your browser saves them.',
 			Visual: StudyCard
 		},
 		{
-			title: 'Translations side by side',
-			body: 'Nine public-domain translations are built in, seven in English and two in Spanish. Read them in parallel columns, or compare one verse across all of them. Add the NLT and NET free, the ESV with a free key, or import a file you own.',
+			title: 'Compare translations',
+			body: 'Read the King James Version beside the World English Bible, or compare a single verse in several translations. You can read in English or Spanish on the web.',
 			Visual: CompareCard
 		}
 	];
@@ -132,7 +130,7 @@
 			<rect x="1.5" y="1" width="9" height="14" rx="2.2" />
 			<path d="M4.8 12.5h2.4" />
 		</svg>
-		iPhone and iPad app coming soon
+		iPhone and iPad apps are planned
 	</span>
 {/snippet}
 
@@ -167,14 +165,14 @@
 <main id="top">
 	<header class="hero">
 		<img class="logo" src="/icon.png" width="112" height="112" alt="The {NAME} app icon: an open book with a red ribbon bookmark" />
-		<h1>{SITE_NAME}. <span class="tagline">The Bible on your Mac, instantly.</span></h1>
-		<p class="lede">{description}</p>
+		<h1>{SITE_NAME}. <span class="tagline">A quiet place to read Scripture.</span></h1>
+		<p class="lede">
+			Read for free in your browser or offline on your Mac. Pick up where you left off
+			or follow a daily reading plan.
+		</p>
 		<div class="cta">
 			<Actions />
-			<p class="meta">
-				Free · Version {VERSION} · {ARCH} · macOS {MIN_MACOS} or later<DownloadCount repo={REPO_URL} />
-			</p>
-			{@render soon()}
+			<p class="meta">No account needed.</p>
 		</div>
 	</header>
 
@@ -184,7 +182,13 @@
 
 	<div id="features">
 		<section class="section" aria-labelledby="reading-title">
-			<h2 id="reading-title" {@attach reveal}>Reading</h2>
+			<div class="intro plans" {@attach reveal}>
+				<h2 id="reading-title">Read a little each day</h2>
+				<p>
+					The Gospel of John reading plan gives you one chapter a day.
+					Check off each chapter as you finish.
+				</p>
+			</div>
 			<div class="cards">
 				{#each reading as item, i (item.title)}
 					{@render card(item, i)}
@@ -193,7 +197,7 @@
 		</section>
 
 		<section class="section" aria-labelledby="study-title">
-			<h2 id="study-title" {@attach reveal}>Built for study</h2>
+			<h2 id="study-title" {@attach reveal}>Take a closer look at a passage</h2>
 			<div class="cards">
 				{#each study as item, i (item.title)}
 					{@render card(item, i % 2)}
@@ -204,8 +208,8 @@
 
 	<section id="shortcuts" class="section split" aria-labelledby="shortcuts-title">
 		<div class="intro" {@attach reveal}>
-			<h2 id="shortcuts-title">Shortcuts</h2>
-			<p>Every action has a key, and most can be changed in Settings. ⌘/ lists them all.</p>
+			<h2 id="shortcuts-title">Mac keyboard shortcuts</h2>
+			<p>Press the right arrow to open the next chapter. Select a verse and press N to write a note.</p>
 		</div>
 		<ul class="shortcuts" {@attach reveal}>
 			{#each shortcuts as shortcut (shortcut.label)}
@@ -223,9 +227,12 @@
 
 	<section id="install" class="section" aria-labelledby="install-title">
 		<div class="intro" {@attach reveal}>
-			<h2 id="install-title">Install</h2>
-			<p>Free. macOS {MIN_MACOS} or later on {ARCH}, or in your browser.</p>
+			<h2 id="install-title">Start reading for free</h2>
+			<p>Open the Bible in your browser or download it to read offline on your Mac.</p>
 			<Actions />
+			<p class="meta">
+				Free · Version {VERSION} · {ARCH} · macOS {MIN_MACOS} or later<DownloadCount repo={REPO_URL} />
+			</p>
 			{@render soon()}
 		</div>
 	</section>
@@ -438,8 +445,18 @@
 		line-height: 22px;
 	}
 
+	.plans p {
+		max-width: 540px;
+		margin-bottom: 24px;
+	}
+
 	#install .intro p {
 		max-width: none;
+	}
+
+	.intro .meta {
+		margin-top: 16px;
+		font-size: 13px;
 	}
 
 	.intro :global(.actions) {
