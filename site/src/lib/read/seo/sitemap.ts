@@ -1,13 +1,14 @@
 /**
  * The sitemaps: /sitemap.xml is an index of the files under /sitemaps/, which list the site's own
- * pages and the translations' and books' pages, each translation's chapters, the verse pages
+ * pages (the comparison pages among them) and the translations' and books' pages, each translation's chapters, the verse pages
  * (cut into files under the protocol's 50,000 URLs) and the topics' index and pages. Every entry
  * carries the build's date.
  */
 import { SITE_URL } from '#lib/config.js';
 import { TOPICS_PATH, topicPath, topics } from '#lib/topics/index.js';
 import { bookPath, translationPath } from '../books';
-import { core } from '../core';
+import { core, type Core } from '../core';
+import { COMPARISONS } from './comparisons';
 import { bookPages, chapterPagePath, chapterPages, versePagePath, versePages } from './pages';
 
 /** URLs in one verse file. */
@@ -29,24 +30,23 @@ export function sitemaps(): Promise<Sitemap[]> {
 	return listed;
 }
 
+/** What pages.xml lists: the site's own pages, then each translation's page and its books'. */
+export const sitePages = (c: Core) => [
+	'/',
+	'/read',
+	'/privacy',
+	'/support',
+	'/download',
+	'/about',
+	'/ark-of-the-covenant',
+	...COMPARISONS.map((p) => p.path),
+	...c.bundled.map(translationPath),
+	...bookPages(c).map(({ translation, book }) => bookPath(translation, book))
+];
+
 async function list(): Promise<Sitemap[]> {
 	const c = await core();
-	const out: Sitemap[] = [
-		{
-			file: 'pages.xml',
-			paths: [
-				'/',
-				'/read',
-				'/privacy',
-				'/support',
-				'/download',
-				'/about',
-				'/ark-of-the-covenant',
-				...c.bundled.map(translationPath),
-				...bookPages(c).map(({ translation, book }) => bookPath(translation, book))
-			]
-		}
-	];
+	const out: Sitemap[] = [{ file: 'pages.xml', paths: sitePages(c) }];
 	const chapters = chapterPages(c);
 	for (const t of c.bundled) {
 		out.push({ file: `chapters-${t}.xml`, paths: chapters.filter((p) => p.translation === t).map(chapterPagePath) });

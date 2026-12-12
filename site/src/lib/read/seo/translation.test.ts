@@ -199,8 +199,10 @@ describe("a translation's page compares it with the others", () => {
 				const t = infos[i];
 				const licence = language === 'es' ? LICENCES_ES[t.license] : t.license;
 				expect(licence, t.license).toBeDefined();
+				// The KJV's and the BSB's pages link the other's row to the page that compares them.
+				const versus = ['kjv', 'bsb'].includes(info.id) && ['kjv', 'bsb'].includes(t.id) && t !== info;
 				expect(row.cells, `${info.id}: ${t.id}`).toEqual([
-					`${t.abbrev} ${t.name}`,
+					`${t.abbrev} ${t.name}${versus ? ' KJV vs BSB' : ''}`,
 					words.languages[t.language],
 					String(t.year),
 					licence,
@@ -261,6 +263,27 @@ describe("a translation's page compares it with the others", () => {
 			for (const id of ids) expect(licenseRows.get(id), id).toContain('| Public domain |');
 		}
 		expect(chapterLabel(JOHN_3())).toBe('John 3');
+	});
+
+	it('and links the KJV and the BSB to the page that sets them side by side, from both pages only', async () => {
+		for (const info of infos) {
+			const data = await pageData(info.id);
+			const { body } = render(Page, { props: { data } as never });
+			const shown = section(body, 'compare')!;
+			const links = [...shown.matchAll(/<a\b[^>]*\shref="\/compare\/kjv-vs-bsb"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => text(m[1]).trim());
+			if (info.id !== 'kjv' && info.id !== 'bsb') {
+				expect(links, info.id).toEqual([]);
+				continue;
+			}
+			// From the other one's row, and under the table, before John 3:16.
+			expect(links, info.id).toEqual(['KJV vs BSB', 'Compare KJV and BSB side by side']);
+			const other = info.id === 'kjv' ? 'bsb' : 'kjv';
+			const row = [...shown.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].find((m) => m[1].includes(`href="/read/${other}"`))![1];
+			expect(row).toContain('href="/compare/kjv-vs-bsb"');
+			const below = shown.indexOf('Compare KJV and BSB side by side');
+			expect(below).toBeGreaterThan(shown.indexOf('</table>'));
+			expect(below).toBeLessThan(shown.indexOf('<h3'));
+		}
 	});
 
 	it('in facts only: no rankings, no judgements, no new structured data', async () => {

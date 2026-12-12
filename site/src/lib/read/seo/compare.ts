@@ -6,12 +6,15 @@
  * translation is. No italics or headings either: the core's italic runs mix the translators'
  * additions, "Selah" and the source's own italics, and its headings flag counts Psalm titles too.
  * The verses are the core's text, and every bundled translation is in the public domain
- * (LICENSES/README.md). A Spanish translation's page has the section in Spanish.
+ * (LICENSES/README.md). A Spanish translation's page has the section in Spanish. Where a page sets
+ * this translation beside another (comparisons.ts), the other's row and the end of the table link
+ * to it.
  *
  * Only the translation's page imports this, so the reader's own pages don't download its words.
  */
 import { translationPath } from '../books';
 import type { Core, TranslationInfo, VerseRef } from '../core';
+import { comparisonsOf } from './comparisons';
 import { pageLanguage, type PageLanguage } from './meta';
 import { verseHref } from './pages';
 
@@ -77,14 +80,27 @@ export function translationCompare(c: Core, info: TranslationInfo, translations:
 		const name = names.of(code) ?? code;
 		return name.charAt(0).toLocaleUpperCase(language) + name.slice(1);
 	};
-	const rows = translations.map((t) => ({
-		id: t.id,
-		abbrev: t.abbrev,
-		name: t.name,
-		// Its own row isn't a link.
-		href: t.id === info.id ? null : translationPath(t.id),
-		cells: [languageName(t.language), t.year ? String(t.year) : '', words.licence(t.license), t.redLetters ? words.yes : words.no]
-	}));
+	// The pages that set this translation beside another, both on the site: "KJV vs BSB". Those
+	// pages are in English, and so are their links.
+	const abbrev = (id: string) => translations.find((t) => t.id === id)?.abbrev;
+	const versus = comparisonsOf(info.id)
+		.filter((p) => p.pair.every(abbrev))
+		.map((p) => {
+			const [a, b] = p.pair.map((id) => abbrev(id)!);
+			return { href: p.path, with: p.pair.find((id) => id !== info.id)!, short: `${a} vs ${b}`, label: `Compare ${a} and ${b} side by side` };
+		});
+	const rows = translations.map((t) => {
+		const page = versus.find((v) => v.with === t.id);
+		return {
+			id: t.id,
+			abbrev: t.abbrev,
+			name: t.name,
+			// Its own row isn't a link.
+			href: t.id === info.id ? null : translationPath(t.id),
+			versus: page ? { href: page.href, label: page.short } : null,
+			cells: [languageName(t.language), t.year ? String(t.year) : '', words.licence(t.license), t.redLetters ? words.yes : words.no]
+		};
+	});
 
 	const index = c.books[SAMPLE.book].firstChapter + SAMPLE.chapter - 1;
 	const others = translations.filter((t) => t.id !== info.id);
@@ -110,6 +126,7 @@ export function translationCompare(c: Core, info: TranslationInfo, translations:
 		heading: words.heading(info.abbrev),
 		columns: words.columns,
 		rows,
+		versus: versus.map(({ href, label }) => ({ href, label })),
 		sample: { heading: words.sample(`${c.chapterLabel(info.id, index)}:${SAMPLE.verse}`, list), verses }
 	};
 }
