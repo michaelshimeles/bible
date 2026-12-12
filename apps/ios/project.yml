@@ -79,6 +79,10 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Bible/Bible.entitlements
         # The framework's simulator slice is Apple Silicon only (see scripts/build-ios.sh).
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        # iPhone Duo's APIs (reserved regions, the UI tests' hinge) need the iOS 27.1 SDK. The
+        # code asks for Swift 6.4, which Xcode 27.0 has too, but its iOS 27.0 SDK lacks them.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.0*]: $(inherited) IOS_27_0_SDK
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator27.0*]: $(inherited) IOS_27_0_SDK
   BibleUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -93,6 +97,9 @@ targets:
         TEST_TARGET_NAME: Bible
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        # The same as the app's: the hinge API needs the iOS 27.1 SDK.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos27.0*]: $(inherited) IOS_27_0_SDK
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator27.0*]: $(inherited) IOS_27_0_SDK
 schemes:
   Bible:
     build:
