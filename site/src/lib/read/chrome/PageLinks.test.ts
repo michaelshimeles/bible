@@ -53,11 +53,19 @@ function start(id: string) {
 	app.loaded.add(id);
 }
 
-/** The server's numbers for 1 John 4 in the KJV. */
+/** The server's numbers and topics for 1 John 4 in the KJV. */
 const page = (id = 'kjv') => ({
 	translation: id,
 	chapter: FIRST_JOHN_4,
-	verses: id === 'asv' ? [] : Array.from({ length: 21 }, (_, i) => i + 1)
+	verses: id === 'asv' ? [] : Array.from({ length: 21 }, (_, i) => i + 1),
+	topics:
+		id === 'kjv' || id === 'bsb'
+			? [
+					{ name: 'Love', href: '/topics/love', verses: 'verses 7–8 and 19' },
+					{ name: "God's Love", href: '/topics/gods-love', verses: 'verses 9–10 and 16' },
+					{ name: 'Fear', href: '/topics/fear', verses: 'verse 18' }
+				]
+			: []
 });
 
 let links: ReturnType<typeof mount> | undefined;
@@ -133,5 +141,66 @@ describe("the chapter's verse links", () => {
 		app = reader();
 		show({});
 		expect(verseNav()).toBeNull();
+	});
+});
+
+/** The topics nav's label and its items, or null without one. */
+function topicNav() {
+	const nav = document.querySelector<HTMLElement>('nav[aria-label^="Topics in"]');
+	if (!nav) return null;
+	const items = [...nav.querySelectorAll('li')];
+	return {
+		label: nav.getAttribute('aria-label'),
+		reload: nav.hasAttribute('data-sveltekit-reload'),
+		hrefs: items.map((li) => li.querySelector('a')?.getAttribute('href')),
+		links: items.map((li) => li.querySelector('a')?.textContent),
+		text: items.map((li) => li.textContent)
+	};
+}
+
+describe("the chapter's topic links", () => {
+	it("show the page's topics, with the verses each lists", () => {
+		app = reader();
+		show({ page: page() });
+		expect(topicNav()).toEqual({
+			label: 'Topics in 1 John 4',
+			reload: true,
+			hrefs: ['/topics/love', '/topics/gods-love', '/topics/fear'],
+			links: ['Love', "God's Love", 'Fear'],
+			text: ['Love (verses 7–8 and 19)', "God's Love (verses 9–10 and 16)", 'Fear (verse 18)']
+		});
+	});
+
+	it("stay once the core starts, and only while the page's chapter is being read", () => {
+		app = reader();
+		show({ page: page() });
+		start('kjv');
+		flushSync();
+		expect(topicNav()!.hrefs).toHaveLength(3);
+		// Only the server knows a chapter's topics: none for the next one, the page's again on return.
+		app.here = { chapter: PSALM_117, verse: 1 };
+		flushSync();
+		expect(topicNav()).toBeNull();
+		app.here = { chapter: FIRST_JOHN_4, verse: 1 };
+		flushSync();
+		expect(topicNav()!.label).toBe('Topics in 1 John 4');
+	});
+
+	it("aren't the page's in another translation", () => {
+		app = reader('web');
+		show({ page: page() });
+		expect(topicNav()).toBeNull();
+	});
+
+	it('are left out when the chapter has none, or the page names no chapter', () => {
+		app = reader('web');
+		show({ page: page('web') });
+		expect(topicNav()).toBeNull();
+		// The verse links are still there.
+		expect(verseNav()).not.toBeNull();
+		unmount(links!);
+		app = reader();
+		show({});
+		expect(topicNav()).toBeNull();
 	});
 });

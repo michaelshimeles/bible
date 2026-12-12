@@ -5,6 +5,7 @@ import { chapterDescription, chapterTitle, crumbs, pageLanguage, readerMeta } fr
 import { chapterVerses } from '#lib/read/seo/pages.js';
 import * as es from '#lib/read/seo/spanish.js';
 import { contentOptions, defaultTypography } from '#lib/read/settings.js';
+import { topicName, topicPath, topicsInChapter, verseNumbers } from '#lib/topics/index.js';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -47,6 +48,15 @@ export const load: LayoutServerLoad = async ({ params }) => {
 		// The numbers of the chapter's verse pages, which its page links to (chrome/PageLinks.svelte).
 		// /read names no chapter, so it links to none.
 		verses: params.book ? chapterVerses(c, translation, chapter) : [],
+		// The topics that list its verses, which its page links to as well, in a translation the topic
+		// pages print (topics/index.ts). /read names no chapter, so it has none.
+		topics: params.book
+			? (await topicsInChapter(translation, book.index, n)).map((t) => ({
+					name: topicName(t.topic),
+					href: topicPath(t.topic.slug),
+					verses: verseNumbers(t.verses)
+				}))
+			: [],
 		...(params.book ? {} : readerMeta(translations))
 	};
 };

@@ -15,7 +15,7 @@ Written by Marketing against `56e1c91` and checked again against the tree it was
 | `build.mjs` | Expands the refs, drops any ref missing from the KJV or the BSB, caps each topic at 30, and writes `topics.json`. |
 | `validate.mjs` | Checks every verse against the repo data and checks every content rule (see below). Exits 1 on failure. |
 | `lib.mjs` | Loads `site/src/lib/read/wasm/bible_bg.wasm` and the two `.bbl` files in Node, from this checkout, and reads `SITE_NAME` from `site/src/lib/config.ts`. |
-| `index.ts` | What the site imports: the types, `TOPICS`, the paths and the topics that list a verse. |
+| `index.ts` | What the site imports: the types, `TOPICS`, the paths and the topics that list a verse or a chapter's verses. |
 | `page.ts` | How a page sets out its verses (by testament, in the Bible's order, a run of verses in one chapter as one passage) and the summary under its heading. |
 
 Rebuild and check, from this folder: `node build.mjs && node validate.mjs`. The site's type check
@@ -93,6 +93,12 @@ the verse's number in a passage. A translation without verse pages (`VERSE_PAGES
 at the verse, `/read/kjv/hebrews/10#v24`, and a passage's translation names open the chapter at it
 in that translation. Every verse page links back to the topics that list its verse, `/topics` lists
 every topic, and the topics sitemap (`/sitemaps/topics.xml`) names the index and the 50 pages.
+
+A chapter's page in the KJV or the BSB (`TOPIC_TRANSLATIONS`) links to each topic that lists one of
+its verses and says which, "Prayer (verse 3)". The links sit in a bar that stays out of sight until
+one has keyboard focus, like the chapter's verse links (`site/src/lib/read/chrome/PageLinks.svelte`).
+`topicsInChapter` in `index.ts` gives the list from an index built once, with the verse index. A
+chapter no topic lists a verse of gets no bar.
 
 ## What validate.mjs checks
 
