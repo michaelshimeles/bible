@@ -20,8 +20,10 @@
 	const path = '/download';
 	const title = `Bible App for Mac and MacBook – Free Download | ${SITE_NAME}`;
 	const description = `Download ${NAME}, a free Bible app for MacBook, iMac and any Mac with macOS ${MIN_MACOS} or later. The KJV, WEB, BSB and more are built in and work offline.`;
-	/** ", " between the translations' links, and " and " before the last. */
-	const between = (i: number) => (i === 0 ? '' : i === TRANSLATIONS.length - 1 ? ' and ' : ', ');
+	// The Mac download (v0.2.0) predates the web reader's Spanish translations.
+	const macIds = new Set(['kjv', 'web', 'bsb', 'asv', 'ylt', 'dby', 'wbs']);
+	const offline = TRANSLATIONS.filter((t) => macIds.has(t.id));
+	const online = TRANSLATIONS.filter((t) => !macIds.has(t.id));
 	const crumbs = [
 		{ name: 'Home', path: '/' },
 		{ name: 'Download', path }
@@ -30,55 +32,62 @@
 
 <Meta {title} {description} {path} {crumbs} mainEntity={MAC_APP} type="website" />
 
-<!--
-	hooks.server.ts sets up the reader's pages on the server, so links to them need a full page load.
--->
+{#snippet translations(list: typeof offline)}
+	<ul class="translations">
+		{#each list as t (t.id)}
+			<li><a href={translationPath(t.id)} data-sveltekit-reload>{t.name} ({t.abbrev})</a></li>
+		{/each}
+	</ul>
+{/snippet}
+
 <Doc heading="Download {NAME} for Mac" meta="Free · Version {VERSION}">
-	<!-- The app's description in the JSON-LD, as the homepage's intro starts. -->
-	<p class="lede">{MAC_APP.description}</p>
+	<p class="lede">
+		Read and search the Bible offline. The app remembers your place and saves your notes
+		on your Mac. No account needed.
+	</p>
 
 	<div class="get">
 		<Actions />
 		<p class="requires">For {ARCH} Macs with macOS {MIN_MACOS} or later<DownloadCount repo={REPO_URL} /></p>
 	</div>
 
-	<h2>A Bible app for your MacBook or iMac</h2>
+	<h2>Choose a translation</h2>
 	<p>
-		{NAME} runs on {ARCH} Macs with macOS {MIN_MACOS} or later, whether that's a
-		MacBook Air, MacBook Pro, iMac or Mac mini. It's one universal app, so the same download works
-		on all of them.
+		These English translations come with the Mac app. Read them offline or compare them side
+		by side. Choose one below to try it in your browser.
+	</p>
+	{@render translations(offline)}
+	<p>You can also read in Spanish in your browser.</p>
+	{@render translations(online)}
+
+	<h2>Follow a reading plan</h2>
+	<p>
+		Open <strong>Study › Reading Plans</strong> to spend a week on the Sermon on the Mount
+		or read the Bible in a year. Check off each passage as you go.
 	</p>
 	<p>
-		These translations come built in, so you can read them offline: the
-		{#each TRANSLATIONS as t, i (t.id)}{between(i)}<a href={translationPath(t.id)} data-sveltekit-reload
-				>{t.name} ({t.abbrev})</a
-			>{/each}.
-	</p>
-	<p>
-		Press ⌘K to jump to a passage, and search every verse as you type. You can highlight verses, write
-		notes, follow a reading plan and read translations side by side. See its
-		<a href="{resolve('/(site)')}#features">features</a> and
-		<a href="{resolve('/(site)')}#shortcuts">keyboard shortcuts</a> on the homepage.
+		See how to <a href="{resolve('/(site)')}#features">find and highlight a verse</a>
+		or try the <a href="{resolve('/(site)')}#shortcuts">Mac keyboard shortcuts</a>.
 	</p>
 
-	<h2>Install</h2>
+	<h2>Install {NAME} on your Mac</h2>
+	<p>The same download works on a MacBook Air, MacBook Pro, iMac or Mac mini with macOS {MIN_MACOS} or later.</p>
 	<ol>
-		<li>Open the disk image once it has downloaded.</li>
-		<li>Drag {NAME} into the Applications folder beside it.</li>
-		<li>Open {NAME} from your Applications folder.</li>
+		<li>Open the file you downloaded.</li>
+		<li>Drag {NAME} into the Applications folder next to it.</li>
+		<li>Open {NAME} from Applications and choose a translation.</li>
 	</ol>
 
-	<h2>Updates</h2>
+	<h2>Check for updates</h2>
 	<p>
-		{NAME} looks for a new version once a day and asks before it updates. To look now, choose
-		<strong>{NAME} › Check for Updates…</strong>. The <a href="{REPO_URL}/releases">release notes</a> on
-		GitHub list the changes in each version.
+		{NAME} checks for updates daily. To check now, choose <strong>{NAME} › Check for Updates…</strong>.
+		See what's new in the <a href="{REPO_URL}/releases">release notes</a>.
 	</p>
 
-	<h2>Not on a Mac?</h2>
+	<h2>Read on your phone or tablet</h2>
 	<p>
-		<a href={resolve('/read')} data-sveltekit-reload>Read on the web</a>. The reader runs in your
-		browser, on phones and tablets too.
+		<a href={resolve('/read')} data-sveltekit-reload>Open the Bible in your browser</a>
+		to read for free without installing anything.
 	</p>
 </Doc>
 
@@ -99,5 +108,22 @@
 		margin: 0;
 		font-size: 13px;
 		line-height: 20px;
+	}
+
+	ul.translations {
+		padding: 0;
+		list-style: none;
+	}
+
+	@media (min-width: 680px) {
+		.translations {
+			columns: 2;
+			column-gap: 24px;
+		}
+
+		.translations li {
+			margin-top: 0;
+			break-inside: avoid;
+		}
 	}
 </style>

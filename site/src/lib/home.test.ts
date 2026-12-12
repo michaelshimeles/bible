@@ -40,22 +40,25 @@ function graph(): Record<string, unknown>[] {
 const node = (type: string) => graph().find((n) => n['@type'] === type) as Record<string, any>;
 
 describe('the homepage', () => {
-	it("names the site at the start of its title and its h1, and says it's a Bible app for the Mac", () => {
+	it('names the site in the title and introduces reading Scripture in the headline', () => {
 		const title = document.title;
 		expect(title.startsWith(`${SITE_NAME} – `)).toBe(true);
 		expect(title).toContain('Bible App for Mac');
 		const h1 = document.querySelectorAll('h1');
 		expect(h1).toHaveLength(1);
-		expect(norm(h1[0].textContent).startsWith(`${SITE_NAME}. `)).toBe(true);
-		expect(norm(h1[0].textContent)).toContain('Mac');
+		expect(norm(h1[0].textContent)).toBe(`${SITE_NAME}. A quiet place to read Scripture.`);
 		expect(meta('og:title')).toBe(title);
 		expect(meta('twitter:title')).toBe(title);
 	});
 
-	it('shows its description word for word as the intro under the h1', () => {
+	it('introduces free reading on the web and offline without changing the search description', () => {
+		const intro = norm(document.querySelector('.hero .lede')?.textContent);
+		expect(intro).toContain('Read for free in your browser or offline on your Mac.');
+		expect(intro).toContain('daily reading plan');
 		const description = meta('description');
-		expect(description).toContain('Bible app for the Mac');
-		expect(norm(document.querySelector('.hero .lede')?.textContent)).toBe(description);
+		expect(description).toBe(
+			'A free, very fast, native Bible app for the Mac, with the KJV, BSB, WEB and more built in. Or read free in your browser, on phones and tablets too.'
+		);
 		expect(meta('og:description')).toBe(description);
 		expect(meta('twitter:description')).toBe(description);
 		expect(description!.length).toBeLessThanOrEqual(155);
@@ -87,7 +90,10 @@ describe('the homepage', () => {
 		const brands = [...document.querySelectorAll('.brand')].map((b) => norm(b.textContent));
 		expect(brands).toContain(app.name);
 		expect(app.name).toBe(NAME);
-		expect(text).toContain(app.description);
+		expect(meta('description')).toContain(app.description);
+		for (const id of ['kjv', 'bsb', 'web']) {
+			expect(document.querySelector(`#read-online a[href="/read/${id}"]`)).not.toBeNull();
+		}
 		expect(app.operatingSystem).toBe(`macOS ${MIN_MACOS} or later`);
 		expect(text).toContain(app.operatingSystem);
 		expect(app.softwareVersion).toBe(VERSION);
