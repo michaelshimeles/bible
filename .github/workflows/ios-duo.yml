@@ -42,6 +42,7 @@ jobs:
           xcrun simctl bootstatus "$udid"
       - name: UI tests
         run: |
+          set -o pipefail
           xcodebuild -project apps/ios/Bible.xcodeproj -scheme Bible -configuration Release \
             -derivedDataPath target/ios/DerivedData -destination "id=$UDID" \
             -resultBundlePath target/ios/Duo.xcresult test 2>&1 |
