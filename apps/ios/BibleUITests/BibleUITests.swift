@@ -288,6 +288,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("love one another")
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'John 13:34'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5))
@@ -300,6 +302,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("lamb\n")
         XCTAssertTrue(row("Genesis 21:28").waitForExistence(timeout: 5))
         // The last of 175 hits, on the fourth page.
@@ -312,6 +316,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("bethsaida pool")
         let suggestion = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Search “bethesda pool”'")).firstMatch
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
