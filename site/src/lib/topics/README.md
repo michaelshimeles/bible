@@ -15,7 +15,7 @@ Written by Marketing against `56e1c91` and checked again against the tree it was
 | `build.mjs` | Expands the refs, drops any ref missing from the KJV or the BSB, caps each topic at 30, and writes `topics.json`. |
 | `validate.mjs` | Checks every verse against the repo data and checks every content rule (see below). Exits 1 on failure. |
 | `lib.mjs` | Loads `site/src/lib/read/wasm/bible_bg.wasm` and the two `.bbl` files in Node, from this checkout, and reads `SITE_NAME` from `site/src/lib/config.ts`. |
-| `index.ts` | What the site imports: the types, `TOPICS`, the paths and the topics that list a verse or a chapter's verses. |
+| `index.ts` | What the site imports: the types, `TOPICS`, the paths and the topics that list a verse, a chapter's verses or a book's. |
 | `page.ts` | How a page sets out its verses (by testament, in the Bible's order, a run of verses in one chapter as one passage) and the summary under its heading. |
 
 Rebuild and check, from this folder: `node build.mjs && node validate.mjs`. The site's type check
@@ -94,11 +94,25 @@ at the verse, `/read/kjv/hebrews/10#v24`, and a passage's translation names open
 in that translation. Every verse page links back to the topics that list its verse, `/topics` lists
 every topic, and the topics sitemap (`/sitemaps/topics.xml`) names the index and the 50 pages.
 
-A chapter's page in the KJV or the BSB (`TOPIC_TRANSLATIONS`) links to each topic that lists one of
-its verses and says which, "Prayer (verse 3)". The links sit in a bar that stays out of sight until
-one has keyboard focus, like the chapter's verse links (`site/src/lib/read/chrome/PageLinks.svelte`).
+A chapter's page in the KJV, the BSB or the WEB links to each topic that lists one of its verses and
+says which, "Prayer (verse 3)". Those three are `TOPIC_LINK_TRANSLATIONS`, the two the topic pages
+print and the others with verse pages. The links sit in a bar that stays out of sight until one has keyboard
+focus, like the chapter's verse links (`site/src/lib/read/chrome/PageLinks.svelte`).
 `topicsInChapter` in `index.ts` gives the list from an index built once, with the verse index. A
 chapter no topic lists a verse of gets no bar.
+
+The verse numbers here are the KJV's, so a chapter's page links its topics only where its
+translation numbers the chapter's verses as the KJV does. It may leave verses out, as the BSB and the
+WEB leave out Luke 17:36. It may not join two verses or number one the KJV doesn't have. That holds
+for every chapter of the KJV and the BSB, and for every chapter of the WEB but Romans 14, which ends
+with the KJV's Romans 16:25–27 as 14:24–26. So the WEB's Romans 14 links to neither Death, for 14:8,
+nor Peace, for 14:19, though it numbers verses 1–23 as the KJV does.
+
+A book's page in the same translations, `/read/kjv/psalms`, lists each topic that lists one of its
+verses under "Topics in Psalms", with how many, most first: "Protection (19 verses)".
+`topicsInBook` gives the list. It doesn't depend on verse numbers, and `index.test.ts` checks that
+the WEB has every verse the topics list under the same number. A book no topic lists a verse of
+gets no list.
 
 ## What validate.mjs checks
 

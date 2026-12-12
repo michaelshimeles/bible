@@ -8,12 +8,8 @@ import { bookPath, translationPath } from '../books';
 import type { Book, Run } from '../core';
 import { WEBSITE } from './website';
 
-/**
- * Translations whose verses have pages of their own (/read/kjv/john/3/16). The others' verses are
- * linked in their chapter (#v16). DECISIONS.md (Web) has the numbers: all seven would make the
- * build about twice the size and three times as slow.
- */
-export const VERSE_PAGES = ['kjv', 'bsb', 'web'];
+/** Translations whose verses have pages of their own (verse-pages.ts). */
+export { VERSE_PAGES } from './verse-pages';
 
 /** A verse's words without its number or the layout's added spaces. */
 export const runsText = (runs: Run[]) =>

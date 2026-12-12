@@ -5,9 +5,13 @@ import { bookTitle, clip, crumbs, pageLanguage, runsText } from '#lib/read/seo/m
 import * as es from '#lib/read/seo/spanish.js';
 import { bookPages } from '#lib/read/seo/pages.js';
 import { contentOptions, defaultTypography } from '#lib/read/settings.js';
+import { topicName, topicPath, topicsInBook, verseCount } from '#lib/topics/index.js';
 import type { EntryGenerator, PageLoad } from './$types';
 
-/** A book's chapters, each with its opening words: a plain page, no app (see the verse page's +page.ts). */
+/**
+ * A book's chapters, each with its opening words, and the topics that list its verses: a plain
+ * page, no app (see the verse page's +page.ts).
+ */
 export const prerender = true;
 export const csr = false;
 
@@ -62,6 +66,13 @@ export const load: PageLoad = async ({ params }) => {
 		next: neighbour(book.index + 1),
 		others: translations
 			.filter((t) => t !== info)
-			.map((t) => ({ abbrev: t.abbrev, name: t.name, href: bookPath(t.id, book) }))
+			.map((t) => ({ abbrev: t.abbrev, name: t.name, href: bookPath(t.id, book) })),
+		// The topics that list its verses, and how many, in a translation whose pages link to them
+		// (topics/index.ts).
+		topics: (await topicsInBook(id, book.index)).map((t) => ({
+			name: topicName(t.topic),
+			href: topicPath(t.topic.slug),
+			verses: verseCount(t.verses)
+		}))
 	};
 };

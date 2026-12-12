@@ -48,10 +48,11 @@ export const load: LayoutServerLoad = async ({ params }) => {
 		// The numbers of the chapter's verse pages, which its page links to (chrome/PageLinks.svelte).
 		// /read names no chapter, so it links to none.
 		verses: params.book ? chapterVerses(c, translation, chapter) : [],
-		// The topics that list its verses, which its page links to as well, in a translation the topic
-		// pages print (topics/index.ts). /read names no chapter, so it has none.
+		// The topics that list its verses, which its page links to as well, in a translation whose pages
+		// link to them and that numbers the chapter as they do (topics/index.ts). /read names no
+		// chapter, so it has none.
 		topics: params.book
-			? (await topicsInChapter(translation, book.index, n)).map((t) => ({
+			? (await topicsInChapter(c, translation, book.index, n)).map((t) => ({
 					name: topicName(t.topic),
 					href: topicPath(t.topic.slug),
 					verses: verseNumbers(t.verses)

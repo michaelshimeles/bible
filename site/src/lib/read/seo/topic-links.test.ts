@@ -120,8 +120,23 @@ describe("a chapter's topic links", { timeout: 60_000 }, () => {
 		}
 	});
 
-	it('is left out in a translation the topic pages don’t print', async () => {
-		for (const path of ['web/psalms/5', 'asv/psalms/5', 'ylt/john/3', 'rv1909/psalms/5', 'bes/psalms/5']) {
+	it('is the same in the WEB as in the KJV', async () => {
+		for (const path of ['psalms/5', 'john/3', 'romans/12', 'luke/17', 'obadiah/1']) {
+			const kjv = topicNav(await page(`kjv/${path}`))!;
+			expect(kjv, path).not.toBeNull();
+			expect(topicNav(await page(`web/${path}`)), path).toEqual(kjv);
+		}
+	});
+
+	it('is left out of the WEB’s Romans 14, which ends with the KJV’s Romans 16:25–27', async () => {
+		expect(topicNav(await page('kjv/romans/14'))!.items.map((i) => i.text)).toEqual(['Death (verse 8)', 'Peace (verse 19)']);
+		const html = await page('web/romans/14');
+		expect(topicNav(html)).toBeNull();
+		expect(html).not.toMatch(/href="\/topics\/[^"]/);
+	});
+
+	it('is left out in a translation without verse pages', async () => {
+		for (const path of ['asv/psalms/5', 'ylt/john/3', 'dby/romans/12', 'wbs/psalms/23', 'rv1909/psalms/5', 'bes/psalms/5']) {
 			const html = await page(path);
 			expect(topicNav(html), path).toBeNull();
 			expect(html, path).not.toMatch(/href="\/topics\/[^"]/);

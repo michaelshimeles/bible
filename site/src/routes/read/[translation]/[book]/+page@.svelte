@@ -1,7 +1,7 @@
 <!--
-	A book's page (+page.server.ts): its chapters as a grid and as a list with each one's opening
-	words, the book in the other translations, and the books either side. Its own layout (@): the
-	reader's is the whole app.
+	A book's page (+page.ts): its chapters as a grid and as a list with each one's opening words, the
+	book in the other translations, the books either side, and the topics that list its verses. Its
+	own layout (@): the reader's is the whole app.
 -->
 <script lang="ts">
 	import Frame from '#lib/read/seo/Frame.svelte';
@@ -67,6 +67,18 @@
 			{/each}
 		</ul>
 	</section>
+
+	<!-- Each topic's name and how many of the book's verses it lists ("Prayer (3 verses)"). -->
+	{#if data.topics.length}
+		<nav class="topics" aria-labelledby="topics">
+			<h2 id="topics">Topics in {data.book.name}</h2>
+			<ul>
+				{#each data.topics as t (t.href)}
+					<li><a href={t.href}>{t.name}</a> ({t.verses})</li>
+				{/each}
+			</ul>
+		</nav>
+	{/if}
 </Frame>
 
 <style>
@@ -167,6 +179,22 @@
 	}
 
 	.others a:hover {
+		color: var(--accent);
+	}
+
+	.topics {
+		margin-top: 48px;
+	}
+
+	.topics ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		color: var(--ink-2);
+		font: var(--type-ui);
+	}
+
+	.topics a {
 		color: var(--accent);
 	}
 
