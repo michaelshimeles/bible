@@ -8,6 +8,7 @@ struct ReaderContainer: UIViewRepresentable {
     let style: Typography
     let translation: String
     let readingLine: CGFloat
+    let textSpan: ClosedRange<CGFloat>?
     let selection: VerseSelection?
     let marksVersion: Int
     let jump: JumpRequest?
@@ -29,6 +30,7 @@ struct ReaderContainer: UIViewRepresentable {
             content: { bible.chapter(translation: translation, index: UInt16($0), options: options) },
             marks: { bible.marks(translation: translation, chapter: UInt16($0)) })
         view.readingLine = readingLine
+        view.textSpan = textSpan
         view.configure(style: style, theme: theme, key: translation)
         view.selection = selection
         if c.marksVersion != marksVersion {

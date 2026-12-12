@@ -60,6 +60,14 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
         }
     }
 
+    /// The span of x the text keeps to when the fold or a camera takes part of the reader (iPhone
+    /// Duo); `nil` for the whole width. A change sets the text again at the reading line.
+    var textSpan: ClosedRange<CGFloat>? {
+        didSet {
+            if textSpan != oldValue { setNeedsLayout() }
+        }
+    }
+
     var selection: VerseSelection? {
         didSet {
             if selection != oldValue { redrawTiles() }
@@ -113,6 +121,7 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
         tap.delegate = tapGate
         addGestureRecognizer(tap)
         isAccessibilityElement = false
+        accessibilityIdentifier = "reader"
     }
 
     @available(*, unavailable)
@@ -157,6 +166,7 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
         s.width = bounds.width
         s.safeLeft = safeAreaInsets.left
         s.safeRight = safeAreaInsets.right
+        s.span = textSpan
         return s
     }
 
