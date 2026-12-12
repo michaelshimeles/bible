@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { bookPath, chapterPath, translationPath } from '#lib/read/books.js';
 import { chapterLabel, core } from '#lib/read/core.js';
+import { translationCompare } from '#lib/read/seo/compare.js';
 import { crumbs, pageLanguage, translationTitle } from '#lib/read/seo/meta.js';
 import * as es from '#lib/read/seo/spanish.js';
 import { translationAbout } from '#lib/read/seo/translation.js';
@@ -51,8 +52,6 @@ export const load: PageLoad = async ({ params }) => {
 			{ name: 'Old Testament', books: testament(false) },
 			{ name: 'New Testament', books: testament(true) }
 		],
-		others: translations
-			.filter((t) => t !== info)
-			.map((t) => ({ abbrev: t.abbrev, name: t.name, href: translationPath(t.id) }))
+		compare: translationCompare(c, info, translations)
 	};
 };

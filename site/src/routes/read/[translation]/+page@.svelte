@@ -1,10 +1,11 @@
 <!--
-	A translation's page (+page.ts): what it is, where to start, its books by testament and the other
-	translations. Its own layout (@): the reader's is the whole app.
+	A translation's page (+page.ts): what it is, where to start, its books by testament and how it
+	compares with the other translations. Its own layout (@): the reader's is the whole app.
 -->
 <script lang="ts">
 	import Frame from '#lib/read/seo/Frame.svelte';
 	import Meta from '#lib/read/seo/Meta.svelte';
+	import Runs from '#lib/read/seo/Runs.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -52,14 +53,39 @@
 		</nav>
 	{/each}
 
-	<nav aria-labelledby="translations">
-		<h2 id="translations">Other translations</h2>
-		<ul class="others">
-			{#each data.others as t (t.href)}
-				<li><a href={t.href}><span class="abbrev">{t.abbrev}</span> {t.name}</a></li>
+	<section class="compare" aria-labelledby="compare">
+		<h2 id="compare">{data.compare.heading}</h2>
+		<div class="table">
+			<table>
+				<thead>
+					<tr>
+						{#each data.compare.columns as column (column)}<th scope="col">{column}</th>{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.compare.rows as r (r.id)}
+						<tr class:current={!r.href}>
+							<th scope="row">
+								{#if r.href}<a class="t" href={r.href}><span class="abbrev">{r.abbrev}</span> <span>{r.name}</span></a
+									>{:else}<span class="t"><span class="abbrev">{r.abbrev}</span> <span>{r.name}</span></span>{/if}
+							</th>
+							{#each r.cells as cell, i (i)}<td>{cell}</td>{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+
+		<h3>{data.compare.sample.heading}</h3>
+		<dl class="sample">
+			{#each data.compare.sample.verses as v (v.href)}
+				<div>
+					<dt><a href={v.href}>{v.label}</a></dt>
+					<dd lang={v.language}><Runs runs={v.runs} /></dd>
+				</div>
 			{/each}
-		</ul>
-	</nav>
+		</dl>
+	</section>
 </Frame>
 
 <style>
@@ -108,7 +134,8 @@
 		margin-top: 16px;
 	}
 
-	nav + nav {
+	nav + nav,
+	nav + .compare {
 		margin-top: 40px;
 	}
 
@@ -150,7 +177,7 @@
 	}
 
 	.books a:hover,
-	.others a:hover {
+	.compare a:hover {
 		color: var(--accent);
 	}
 
@@ -160,18 +187,85 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	.others {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: 8px 24px;
+	.table {
+		overflow-x: auto;
+	}
+
+	table {
+		width: 100%;
+		border-collapse: collapse;
 		font: var(--type-ui);
+		font-variant-numeric: tabular-nums;
+	}
+
+	th,
+	td {
+		padding: 8px 12px 8px 0;
+		border-bottom: 1px solid var(--separator);
+		text-align: left;
+		vertical-align: baseline;
+	}
+
+	thead th {
+		color: var(--ink-2);
+		font: var(--type-small);
+		font-weight: 600;
+	}
+
+	tbody th {
+		font-weight: 400;
+	}
+
+	.current th {
+		font-weight: 600;
+	}
+
+	/* The abbreviation beside the name, or above it on a phone. */
+	.t {
+		display: flex;
+		gap: 0 8px;
 	}
 
 	.abbrev {
-		display: inline-block;
-		min-width: 3em;
+		flex: none;
+		min-width: 4.5em;
 		color: var(--accent);
 		font-weight: 600;
+	}
+
+	.current .abbrev {
+		color: var(--ink);
+	}
+
+	/* .compare outranks read.css's margin reset, whichever stylesheet comes first. */
+	.compare h3 {
+		margin: 32px 0 4px;
+		font: var(--type-ui-strong);
+	}
+
+	.sample > div {
+		padding: 14px 0;
+		border-bottom: 1px solid var(--separator);
+	}
+
+	.sample > div:last-child {
+		border-bottom: 0;
+	}
+
+	.sample dt {
+		margin-bottom: 4px;
+		font: var(--type-ui-strong);
+	}
+
+	.sample dt a {
+		color: var(--accent);
+	}
+
+	.sample dd {
+		margin: 0;
+		font: var(--type-snippet);
+		font-size: 17px;
+		line-height: 28px;
 	}
 
 	@media (max-width: 700px) {
@@ -182,6 +276,15 @@
 
 		.about p {
 			font-size: 17px;
+		}
+
+		.t {
+			flex-direction: column;
+		}
+
+		th,
+		td {
+			padding-right: 8px;
 		}
 	}
 </style>
