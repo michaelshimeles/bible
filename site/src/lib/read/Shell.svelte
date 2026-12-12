@@ -54,6 +54,8 @@
 			title: string;
 			description: string;
 			crumbs: Crumb[];
+			/** The numbers of the chapter's verses that have pages of their own (seo/pages.ts). */
+			verses: number[];
 			/** The link preview's kind. /read is a website, a chapter page an article. */
 			type?: 'article' | 'website';
 		};
@@ -386,7 +388,10 @@
 		{#if app.share}<ShareSheet />{/if}
 		{#if app.importSheet}<ImportSheet />{/if}
 		{#if app.shortcuts}<ShortcutsOverlay />{/if}
-		<PageLinks browse={data.restore} />
+		<PageLinks
+			browse={data.restore}
+			page={{ translation: data.translation, chapter: data.chapter, verses: data.verses }}
+		/>
 	{/if}
 	{#if app.coreError}
 		<p class="error t-ui" role="alert">The reader couldn’t start: {app.coreError}</p>

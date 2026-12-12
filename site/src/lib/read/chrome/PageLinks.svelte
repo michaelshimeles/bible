@@ -5,16 +5,24 @@
 	has keyboard focus, then show as a bar along the window's foot. The reader follows the chapter
 	links itself (ui/follow.ts); the trail goes to the book's and the translation's pages, which an
 	imported or a live translation doesn't have. On /read, which names no chapter, `browse` adds links
-	to every translation's page, a dozen books' pages and the topics, from seo/browse.ts.
+	to every translation's page, a dozen books' pages and the topics, from seo/browse.ts. A second bar
+	links to each verse's own page, in a translation whose verses have them (seo/pages.ts).
 -->
 <script lang="ts">
 	import { getApp } from '../app.svelte';
-	import { bookOf, bookPath, chapterName, translationPath } from '../books';
+	import { bookOf, bookPath, chapterName, translationPath, versePath } from '../books';
 	import { CHAPTERS } from '../core';
 	import { BOOKS_IN, bookLinks, topicsLink, translationLinks } from '../seo/browse';
+	import { hasVersePages } from '../seo/pages';
 	import { follow } from '../ui/follow';
 
-	let { browse = false }: { browse?: boolean } = $props();
+	interface Props {
+		browse?: boolean;
+		/** The chapter in the address and its verses with pages, from the server (Shell.svelte). */
+		page?: { translation: string; chapter: number; verses: number[] };
+	}
+
+	let { browse = false, page }: Props = $props();
 
 	const app = getApp();
 	const here = $derived(app.here.chapter);
@@ -23,6 +31,13 @@
 	const others = $derived(app.translations.filter((t) => !t.imported && t.id !== id));
 	const paged = $derived(!app.info(id)?.imported && !app.isLive(id));
 	const name = (index: number) => chapterName(app.books, index);
+	/** The chapter's verses with pages: the core's count once it has the translation, the page's until
+	 *  then, so the server's links and the first render match. */
+	const verses = $derived.by(() => {
+		const all = app.verses(id, here);
+		if (all) return app.core && hasVersePages(app.core.bundled, id) ? all.map((v) => v.number) : [];
+		return page && page.translation === id && page.chapter === here ? page.verses : [];
+	});
 </script>
 
 <nav class="links" aria-label="Chapter navigation">
@@ -90,6 +105,19 @@
 	{/if}
 </nav>
 
+<!-- Each link shows its number, and its text is the whole reference ("Psalm 117:1") for screen
+	readers and search engines. A verse's page is a plain page, so following a link loads it. -->
+{#if verses.length}
+	<nav class="links" aria-label="Verses in {name(here)}" data-sveltekit-reload>
+		<p>Verses in {name(here)}:</p>
+		<ul>
+			{#each verses as v (v)}
+				<li><a href={versePath(app.books, id, here, v)}><span class="unseen">{name(here)}:</span>{v}</a></li>
+			{/each}
+		</ul>
+	</nav>
+{/if}
+
 <style>
 	/* Out of sight (but read aloud) until a link in it has focus. */
 	.links:not(:focus-within) {
@@ -140,5 +168,14 @@
 	a {
 		color: var(--accent);
 		border-radius: var(--radius-xs);
+	}
+
+	.unseen {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>
