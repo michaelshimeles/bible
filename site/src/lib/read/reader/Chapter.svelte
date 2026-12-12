@@ -16,6 +16,10 @@
 		/** "John 3", for a chapter still loading. */
 		label: string;
 		abbrev: string;
+		/** The translation's full name ("King James Version"): with its abbreviation, the line under the head. */
+		translationName?: string;
+		/** The translation's own page (/read/kjv), which an imported or a live translation doesn't have. */
+		translationHref?: string;
 		/** The translation's language: a text in another language is marked as such, and names
 		 *  the Psalms itself ("SALMOS 23"). */
 		language?: string;
@@ -39,6 +43,8 @@
 		content,
 		label,
 		abbrev,
+		translationName,
+		translationHref,
 		language,
 		marks,
 		selected,
@@ -93,6 +99,8 @@
 	const name = $derived(`${psalm ? psalmWord : book} ${number}`);
 	/** One h1 a page, like its title and address: the chapter they name. The chapters around it are h2s. */
 	const heading = $derived(anchors ? 'h1' : 'h2');
+	/** "King James Version (KJV)", as a verse's page names its translation; "Reina-Valera 1909 (RV1909)". */
+	const version = $derived(translationName && translationName !== abbrev ? `${translationName} (${abbrev})` : abbrev);
 
 	function kind(b: Block): string {
 		const k = b.kind;
@@ -121,6 +129,11 @@
 {#snippet run(r: Run)}{@const c = runClass(r, redLetters)}{#if c}<span class={c}>{r.text}</span
 		>{:else}{r.text}{/if}{/snippet}
 
+<!-- The translation under the head, linked to its own page when it has one. -->
+{#snippet translation()}<p class="version">
+		{#if translationHref}<a href={translationHref} data-sveltekit-reload>{version}</a>{:else}{version}{/if}
+	</p>{/snippet}
+
 {#snippet piece(p: Piece)}<span class={p.cls || undefined} data-o={p.added ? undefined : p.offset}>{p.text}</span
 	>{/snippet}
 
@@ -139,18 +152,21 @@
 	{:else if psalm}
 		<header class="head psalm">
 			<svelte:element this={heading} class="label">{name}</svelte:element>
+			{@render translation()}
 		</header>
 	{:else if number === 1}
 		<header class="head">
 			<svelte:element this={heading} class="display">{book}<span class="unseen">{' 1'}</span></svelte:element>
 			{#if content?.bookTitle}<p class="subtitle">{content.bookTitle}</p>{/if}
 			<p class="label chapter-label">CHAPTER 1</p>
+			{@render translation()}
 		</header>
 	{:else}
 		<header class="head">
 			<svelte:element this={heading}
 				><span class="label">{book}</span> <span class="display numeral">{number}</span></svelte:element
 			>
+			{@render translation()}
 		</header>
 	{/if}
 	{#if message}
@@ -291,6 +307,20 @@
 
 	.chapter-label {
 		margin-top: calc(16 * var(--u));
+	}
+
+	/* Small and grey like the verse page's line. ink-2, not ink-3: at 12 px it needs 4.5:1 contrast, and gets 5:1 or more in every theme. */
+	.version {
+		margin-top: calc(8 * var(--u));
+		font-family: var(--font-ui);
+		font-size: round(calc(12 * var(--u)), 1px);
+		line-height: calc(16 * var(--u));
+		color: var(--ink-2);
+	}
+
+	.version a:hover {
+		color: var(--ink);
+		text-decoration: underline;
 	}
 
 	.note-text {

@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { getApp, refCmp, type ReaderHandle, type Words } from '../app.svelte';
+	import { translationPath } from '../books';
 	import { CHAPTERS, type TextSpan, type VerseRef } from '../core';
 	import Chapter from './Chapter.svelte';
 	import LiveNotice from './LiveNotice.svelte';
@@ -39,6 +40,11 @@
 	const parallel = $derived(cols.length > 1);
 	const typo = $derived(app.settings.typo);
 	const abbrev = $derived(app.info(translation)?.abbrev ?? translation.toUpperCase());
+	/** The translation's own page, which an imported or a live translation doesn't have (as in PageLinks). */
+	const translationHref = $derived.by(() => {
+		const info = app.info(translation);
+		return info && !info.imported && !app.isLive(translation) ? translationPath(translation) : undefined;
+	});
 	const ready = $derived(app.loaded.has(translation));
 	/** A translation read live is shown: one chapter at a time. */
 	const single = $derived(cols.some((id) => app.isLive(id)));
@@ -781,6 +787,8 @@
 					content={app.content(translation, index)}
 					label={app.core ? app.core.chapterLabel(translation, index) : ''}
 					{abbrev}
+					translationName={app.info(translation)?.name}
+					{translationHref}
 					language={app.info(translation)?.language}
 					marks={app.marks(translation, index)}
 					selected={selectedIn(index)}
