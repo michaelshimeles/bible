@@ -4,8 +4,8 @@ import notify
 /// The layout iPhone Duo asks for: the text, the top bar and the selection bar stay clear of the
 /// fold and the cameras, and closing, opening and folding the phone keeps your place. On other
 /// devices the app stands in a fold and cameras of its own (`--uitest-fold`, `--uitest-cameras`),
-/// so all but the hinge test run everywhere. That one needs Xcode 27.1 or later and the iPhone Duo
-/// simulator.
+/// so all but the hinge test run everywhere. That one needs the iPhone Duo simulator and an XCTest
+/// with the hinge API (see `Hinge`).
 final class DuoUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -40,9 +40,8 @@ final class DuoUITests: XCTestCase {
         app.expectClear(of: fold.frame, verses: romans8)
 
         app.select("Romans 8:28")
-        app.selectionAction("Copy").tap()
-        XCTAssertTrue(app.staticTexts["Copied Romans 8:28"].waitForExistence(timeout: 3))
-        app.expectClear(of: fold.frame, verses: [], toast: "Copied Romans 8:28")
+        let toast = app.copySelection(toast: "Copied Romans 8:28")
+        app.expectClear(of: fold.frame, verses: [], toast: toast)
         app.select("Romans 8:28")
         XCTAssertTrue(app.selectionAction("Copy").exists)
         snap("fold-down-selection")
@@ -63,9 +62,8 @@ final class DuoUITests: XCTestCase {
         XCTAssertTrue(app.selectionAction("Copy").exists)
         snap("fold-across-selection")
         app.expectClear(of: fold.frame, verses: [], selection: true)
-        app.selectionAction("Copy").tap()
-        XCTAssertTrue(app.staticTexts["Copied Romans 8:28"].waitForExistence(timeout: 3))
-        app.expectClear(of: fold.frame, verses: [], toast: "Copied Romans 8:28")
+        let toast = app.copySelection(toast: "Copied Romans 8:28")
+        app.expectClear(of: fold.frame, verses: [], toast: toast)
 
         toggleFold()
         XCTAssertTrue(fold.waitForNonExistence(timeout: 3), "the fold stayed")
@@ -81,7 +79,9 @@ final class DuoUITests: XCTestCase {
         XCTAssertEqual(frames.count, 3)
         snap("cameras")
         let john = (1...12).map { "John 1:\($0)" }
-        for frame in frames { app.expectClear(of: frame, verses: john) }
+        // The text keeps clear of the camera beside it (at the leading edge). It scrolls on under
+        // the others, as under the status bar; the bars keep clear of all three.
+        for frame in frames { app.expectClear(of: frame, verses: frame.minX < 1 ? john : []) }
         // Only the camera beside the text moves it in; the column keeps most of the width.
         XCTAssertGreaterThan(
             app.verse("John 1:1").frame.width, app.reader.frame.width / 2, "the cameras squeezed the text")
@@ -90,42 +90,39 @@ final class DuoUITests: XCTestCase {
         XCTAssertTrue(app.selectionAction("Copy").exists)
         snap("cameras-selection")
         for frame in frames { app.expectClear(of: frame, verses: [], selection: true) }
-        app.selectionAction("Copy").tap()
-        XCTAssertTrue(app.staticTexts["Copied John 1:4"].waitForExistence(timeout: 3))
-        for frame in frames { app.expectClear(of: frame, verses: [], toast: "Copied John 1:4") }
+        let toast = app.copySelection(toast: "Copied John 1:4")
+        for frame in frames { app.expectClear(of: frame, verses: [], toast: toast) }
     }
 
     /// iPhone Duo itself: closed, opened, rotated and partly folded, with your place kept
     /// throughout and nothing on the fold.
     func testDuoClosedOpenRotatedAndFolded() throws {
-        #if compiler(>=6.4) && !IOS_27_0_SDK
-            guard XCUIDevice.shared.hinge != nil else { throw XCTSkip("Not an iPhone Duo: no hinge") }
-            addTeardownBlock { restoreSize() }
-            launch()
-            app.go(to: "rom 8:28", chapter: "Romans 8")
-            let depth = app.depth(of: "Romans 8:28")
-            var frames: [String: CGRect] = [:]
-            for step in resizes() + [("folded, landscape", { XCUIDevice.shared.orientation = .landscapeLeft })] {
-                step.apply()
-                sleep(2)
-                let fold = app.reserved("fold")
-                add(XCTAttachment(string: "\(step.name): app \(app.frame), fold \(fold.exists ? "\(fold.frame)" : "none")"))
-                snap("duo-\(step.name)")
-                frames[step.name] = app.frame
-                app.expectPlace("Romans 8", "Romans 8:28", depth: depth, after: step.name)
-                for id in TopBarIDs.all { XCTAssertTrue(app.buttons[id].isHittable, "\(id) after \(step.name)") }
-                if step.name.hasPrefix("folded") {
-                    XCTAssertTrue(fold.waitForExistence(timeout: 5), "no fold region after \(step.name)")
-                    app.expectClear(of: fold.frame, verses: romans8)
-                    app.select("Romans 8:28")
-                    app.expectClear(of: fold.frame, verses: [], selection: true)
-                    app.selectionAction("Clear selection").tap()
-                }
+        guard Hinge.current != nil else {
+            throw XCTSkip("No hinge: not an iPhone Duo, or this XCTest has no XCUIDevice.hinge")
+        }
+        addTeardownBlock { restoreSize() }
+        launch()
+        app.go(to: "rom 8:28", chapter: "Romans 8")
+        let depth = app.depth(of: "Romans 8:28")
+        var frames: [String: CGRect] = [:]
+        for step in resizes() + [("folded, landscape", { XCUIDevice.shared.orientation = .landscapeLeft })] {
+            step.apply()
+            sleep(2)
+            let fold = app.reserved("fold")
+            add(XCTAttachment(string: "\(step.name): app \(app.frame), fold \(fold.exists ? "\(fold.frame)" : "none")"))
+            snap("duo-\(step.name)")
+            frames[step.name] = app.frame
+            app.expectPlace("Romans 8", "Romans 8:28", depth: depth, after: step.name)
+            for id in TopBarIDs.all { XCTAssertTrue(app.buttons[id].isHittable, "\(id) after \(step.name)") }
+            if step.name.hasPrefix("folded") {
+                XCTAssertTrue(fold.waitForExistence(timeout: 5), "no fold region after \(step.name)")
+                app.expectClear(of: fold.frame, verses: romans8)
+                app.select("Romans 8:28")
+                app.expectClear(of: fold.frame, verses: [], selection: true)
+                app.selectionAction("Clear selection").tap()
             }
-            XCTAssertNotEqual(frames["closed"], frames["open"], "closing should move the app to the outer display")
-        #else
-            throw XCTSkip("Needs Xcode 27.1 or later: XCUIDevice.hinge")
-        #endif
+        }
+        XCTAssertNotEqual(frames["closed"], frames["open"], "closing should move the app to the outer display")
     }
 
     private let romans8 = (26...30).map { "Romans 8:\($0)" }
@@ -154,25 +151,45 @@ func resizes() -> [(name: String, apply: () -> Void)] {
         ("landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
         ("portrait", { XCUIDevice.shared.orientation = .portrait }),
     ]
-    #if compiler(>=6.4) && !IOS_27_0_SDK
-        if let hinge = XCUIDevice.shared.hinge {
-            steps += [
-                ("closed", { hinge.angle = 0 }),
-                ("closed, landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
-                ("closed, portrait", { XCUIDevice.shared.orientation = .portrait }),
-                ("open", { hinge.angle = .pi }),
-                ("folded", { hinge.angle = .pi / 2 }),
-            ]
-        }
-    #endif
+    if let hinge = Hinge.current {
+        steps += [
+            ("closed", { hinge.angle = 0 }),
+            ("closed, landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
+            ("closed, portrait", { XCUIDevice.shared.orientation = .portrait }),
+            ("open", { hinge.angle = .pi }),
+            ("folded", { hinge.angle = .pi / 2 }),
+        ]
+    }
     return steps
 }
 
 func restoreSize() {
     XCUIDevice.shared.orientation = .portrait
-    #if compiler(>=6.4) && !IOS_27_0_SDK
-        XCUIDevice.shared.hinge?.angle = .pi
-    #endif
+    Hinge.current?.angle = .pi
+}
+
+/// iPhone Duo's hinge: `XCUIDevice.hinge` and `XCUIHinge.angle` (radians; we take pi as open, 0 as
+/// closed and pi/2 as partly folded). Apple documents them, but Xcode 27.1's SDK doesn't declare
+/// them, so the tests look them up when they run. `nil` on a device without a hinge, or with an
+/// XCTest that doesn't have them.
+final class Hinge {
+    private let hinge: NSObject
+
+    private init(_ hinge: NSObject) { self.hinge = hinge }
+
+    static var current: Hinge? {
+        let device = XCUIDevice.shared
+        guard device.responds(to: NSSelectorFromString("hinge")),
+            let hinge = device.value(forKey: "hinge") as? NSObject,
+            hinge.responds(to: NSSelectorFromString("setAngle:"))
+        else { return nil }
+        return Hinge(hinge)
+    }
+
+    var angle: CGFloat {
+        get { CGFloat((hinge.value(forKey: "angle") as? NSNumber)?.doubleValue ?? 0) }
+        set { hinge.setValue(NSNumber(value: Double(newValue)), forKey: "angle") }
+    }
 }
 
 extension XCUIApplication {
@@ -187,8 +204,29 @@ extension XCUIApplication {
     func select(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(verse(id).waitForExistence(timeout: 5), "no \(id)", file: file, line: line)
         verse(id).tap()
-        if !buttons["Clear selection"].waitForExistence(timeout: 2) { verse(id).tap() }
+        if !buttons["Clear selection"].waitForExistence(timeout: 2) { retry("selecting \(id)") { verse(id).tap() } }
         XCTAssertTrue(buttons["Clear selection"].waitForExistence(timeout: 3), "\(id) wasn't selected", file: file, line: line)
+    }
+
+    /// Copies the selection and returns where the toast came up, read at once: it's gone 1.6
+    /// seconds later. Taps Copy once more if no toast comes up, since the simulator sometimes
+    /// drops a tap's touch-up and leaves the button pressed.
+    @discardableResult
+    func copySelection(toast: String, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
+        let message = staticTexts[toast]
+        selectionAction("Copy").tap()
+        var shown = message.waitForExistence(timeout: 2)
+        if !shown, buttons["Copy"].exists {
+            retry("copying") { buttons["Copy"].tap() }
+            shown = message.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(shown, "no \"\(toast)\"", file: file, line: line)
+        return shown ? message.frame : .null
+    }
+
+    /// Runs a second try, noting it in the test's results so retries stay visible.
+    private func retry(_ what: String, _ action: () -> Void) {
+        XCTContext.runActivity(named: "Retried \(what): the first tap had no effect") { _ in action() }
     }
 
     /// The mark over a region the app keeps clear: "fold" or "camera".
@@ -233,9 +271,9 @@ extension XCUIApplication {
     }
 
     /// Nothing on screen overlaps `region`: the verses' text where the reader shows it, the top
-    /// bar's controls, and with `selection` the selection bar's, and a toast.
+    /// bar's controls, with `selection` the selection bar's, and a toast where it came up.
     func expectClear(
-        of region: CGRect, verses ids: [String], selection: Bool = false, toast: String? = nil,
+        of region: CGRect, verses ids: [String], selection: Bool = false, toast: CGRect? = nil,
         file: StaticString = #filePath, line: UInt = #line
     ) {
         // Shared edges aren't overlaps.
@@ -249,9 +287,10 @@ extension XCUIApplication {
         }
         var controls = TopBarIDs.all
         if selection {
-            controls += [
-                "Clear selection", "Highlight Yellow", "Highlight Orange", "Remove highlight", "Note", "Copy", "Share",
-            ]
+            controls += ["Clear selection", "Remove highlight", "Note", "Copy", "Share"]
+            controls += ["Yellow", "Green", "Blue", "Pink", "Purple", "Orange"].map { "Highlight \($0)" }
+            // The bookmark button reads "Saved" once the verses are bookmarked.
+            controls.append(buttons["Saved"].exists ? "Saved" : "Bookmark")
         }
         for id in controls {
             let control = buttons[id].firstMatch
@@ -260,10 +299,7 @@ extension XCUIApplication {
                 control.frame.intersects(region), "\(id) at \(control.frame) is under \(region)", file: file, line: line)
         }
         if let toast {
-            let message = staticTexts[toast]
-            XCTAssertFalse(
-                message.frame.intersects(region), "the toast at \(message.frame) is under \(region)",
-                file: file, line: line)
+            XCTAssertFalse(toast.intersects(region), "the toast at \(toast) is under \(region)", file: file, line: line)
         }
     }
 }
