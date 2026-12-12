@@ -23,7 +23,7 @@ final class DuoUITests: XCTestCase {
     func testTextAndBarsKeepToOneSideOfAFoldRunningDown() {
         launch(["--uitest-fold", "vertical"])
         app.go(to: "rom 8:28", chapter: "Romans 8")
-        let fold = app.reserved("fold")
+        let fold = app.region("stand-in-fold")
         XCTAssertTrue(fold.waitForExistence(timeout: 3))
         snap("fold-down")
         app.expectClear(of: fold.frame, verses: romans8)
@@ -51,7 +51,7 @@ final class DuoUITests: XCTestCase {
     func testReaderStopsAboveAFoldRunningAcross() {
         launch(["--uitest-fold", "horizontal"])
         app.go(to: "rom 8:28", chapter: "Romans 8")
-        let fold = app.reserved("fold")
+        let fold = app.region("stand-in-fold")
         XCTAssertTrue(fold.waitForExistence(timeout: 3))
         XCTAssertLessThanOrEqual(app.reader.frame.maxY, fold.frame.minY + 0.5, "the reader runs past the fold")
         XCTAssertTrue(app.verse("Romans 8:28").isHittable)
@@ -73,10 +73,15 @@ final class DuoUITests: XCTestCase {
 
     func testBarsAndTextStepAroundCameras() {
         launch(["--uitest-cameras"])
-        let cameras = app.descendants(matching: .any).matching(identifier: "reserved-camera")
+        let cameras = app.descendants(matching: .any).matching(identifier: "stand-in-camera")
         XCTAssertTrue(cameras.firstMatch.waitForExistence(timeout: 3))
         let frames = cameras.allElementsBoundByIndex.map(\.frame)
         XCTAssertEqual(frames.count, 3)
+        // The device's own cameras, on iPhone Duo: the bars keep clear of them too.
+        let real = app.descendants(matching: .any).matching(identifier: "reserved-camera")
+            .allElementsBoundByIndex.map(\.frame)
+        add(XCTAttachment(string: "stand-ins \(frames), the device's \(real)"))
+        for frame in real { app.expectClear(of: frame, verses: []) }
         snap("cameras")
         let john = (1...12).map { "John 1:\($0)" }
         // The text keeps clear of the camera beside it (at the leading edge). It scrolls on under
@@ -108,7 +113,7 @@ final class DuoUITests: XCTestCase {
         for step in resizes() + [("folded, landscape", { XCUIDevice.shared.orientation = .landscapeLeft })] {
             step.apply()
             sleep(2)
-            let fold = app.reserved("fold")
+            let fold = app.region("reserved-fold")
             add(XCTAttachment(string: "\(step.name): app \(app.frame), fold \(fold.exists ? "\(fold.frame)" : "none")"))
             snap("duo-\(step.name)")
             frames[step.name] = app.frame
@@ -229,9 +234,10 @@ extension XCUIApplication {
         XCTContext.runActivity(named: "Retried \(what): the first tap had no effect") { _ in action() }
     }
 
-    /// The mark over a region the app keeps clear: "fold" or "camera".
-    func reserved(_ kind: String) -> XCUIElement {
-        descendants(matching: .any)["reserved-\(kind)"]
+    /// The mark over a region the app keeps clear (see RegionMarks): "reserved-fold" or
+    /// "reserved-camera" for the device's, "stand-in-fold" or "stand-in-camera" for stand-ins.
+    func region(_ id: String) -> XCUIElement {
+        descendants(matching: .any)[id]
     }
 
     /// Goes to a typed reference from the Books sheet and waits for its chapter.

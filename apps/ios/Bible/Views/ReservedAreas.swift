@@ -178,7 +178,7 @@ struct ChromeLayout {
 /// view, and posting the Darwin notification `dev.bible-rs.uitest.fold` flattens it or folds it
 /// again. `--uitest-cameras` adds three cameras: by the top bar's tools, beside the text, and
 /// under the selection bar. In UI tests the root view marks each region it keeps clear with an
-/// accessibility element, so the tests can check that nothing is under it.
+/// accessibility element (see `RegionMarks`), so the tests can check that nothing is under it.
 @MainActor @Observable
 final class UITestAreas {
     static let shared = UITestAreas()
@@ -231,16 +231,20 @@ final class UITestAreas {
     }
 }
 
-/// An accessibility element over each region the root view keeps clear ("reserved-fold",
-/// "reserved-camera"), for UI tests. Stand-ins are shaded so that screenshots show them.
+/// An accessibility element over each region the root view keeps clear, for UI tests: the
+/// system's ("reserved-fold", "reserved-camera") and the stand-ins ("stand-in-fold",
+/// "stand-in-camera"). With stand-ins they're shaded, so that screenshots show them.
 struct RegionMarks: View {
-    let areas: ReservedAreas
+    let reserved: ReservedAreas
+    let standIns: ReservedAreas
     let shaded: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(areas.folds.enumerated()), id: \.offset) { _, r in mark(r, "reserved-fold") }
-            ForEach(Array(areas.occlusions.enumerated()), id: \.offset) { _, r in mark(r, "reserved-camera") }
+            ForEach(Array(reserved.folds.enumerated()), id: \.offset) { _, r in mark(r, "reserved-fold") }
+            ForEach(Array(reserved.occlusions.enumerated()), id: \.offset) { _, r in mark(r, "reserved-camera") }
+            ForEach(Array(standIns.folds.enumerated()), id: \.offset) { _, r in mark(r, "stand-in-fold") }
+            ForEach(Array(standIns.occlusions.enumerated()), id: \.offset) { _, r in mark(r, "stand-in-camera") }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(false)

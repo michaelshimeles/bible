@@ -15,7 +15,9 @@ struct RootView: View {
         let theme = Theme.named(store.settings.appearance.resolved(scheme))
         GeometryReader { geo in
             // The fold and cameras of iPhone Duo; UI tests can stand them in anywhere.
-            let areas = ReservedAreas.read(geo) + uiTest.areas(in: geo.size)
+            let reserved = ReservedAreas.read(geo)
+            let standIns = uiTest.areas(in: geo.size)
+            let areas = reserved + standIns
             let layout = ChromeLayout(
                 size: geo.size, safeArea: geo.safeAreaInsets, areas: areas, barHeight: barHeight,
                 overlayHeight: overlayHeight, layoutDirection: layoutDirection)
@@ -69,7 +71,7 @@ struct RootView: View {
             }
             .overlay {
                 if uiTest.marksRegions {
-                    RegionMarks(areas: areas, shaded: uiTest.simulates)
+                    RegionMarks(reserved: reserved, standIns: standIns, shaded: uiTest.simulates)
                 }
             }
         }
