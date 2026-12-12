@@ -57,6 +57,7 @@
 		<h2 id="compare">{data.compare.heading}</h2>
 		<div class="table">
 			<table>
+				<caption>{data.compare.caption}</caption>
 				<thead>
 					<tr>
 						{#each data.compare.columns as column (column)}<th scope="col">{column}</th>{/each}
@@ -199,6 +200,12 @@
 		border-collapse: collapse;
 		font: var(--type-ui);
 		font-variant-numeric: tabular-nums;
+	}
+
+	caption {
+		padding-bottom: 8px;
+		color: var(--ink-2);
+		text-align: left;
 	}
 
 	th,

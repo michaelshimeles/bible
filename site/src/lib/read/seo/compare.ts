@@ -8,7 +8,7 @@
  * The verses are the core's text, and every bundled translation is in the public domain
  * (LICENSES/README.md). A Spanish translation's page has the section in Spanish. Where a page sets
  * this translation beside another (comparisons.ts), the other's row and the end of the table link
- * to it.
+ * to it. The table's rows go by edition year, oldest first.
  *
  * Only the translation's page imports this, so the reader's own pages don't download its words.
  */
@@ -20,6 +20,8 @@ import { verseHref } from './pages';
 
 interface Words {
 	heading: (abbrev: string) => string;
+	/** The table's caption: the order of its rows. */
+	caption: string;
 	/** The table's columns: the translation, its language, edition, licence and red letters. */
 	columns: [string, string, string, string, string];
 	yes: string;
@@ -42,6 +44,7 @@ const LICENCES_ES: Record<string, string> = {
 const WORDS: Record<PageLanguage, Words> = {
 	en: {
 		heading: (abbrev) => `Compare ${abbrev} with other translations`,
+		caption: 'Bible translations on this site in order of edition year, oldest first',
 		columns: ['Translation', 'Language', 'Edition', 'Licence', 'Words of Christ in red'],
 		yes: 'Yes',
 		no: 'No',
@@ -51,6 +54,7 @@ const WORDS: Record<PageLanguage, Words> = {
 	},
 	es: {
 		heading: (abbrev) => `Compara la ${abbrev} con otras traducciones`,
+		caption: 'Traducciones de la Biblia en este sitio por año de edición, de la más antigua a la más reciente',
 		columns: ['Traducción', 'Idioma', 'Edición', 'Licencia', 'Palabras de Cristo en rojo'],
 		yes: 'Sí',
 		no: 'No',
@@ -69,8 +73,21 @@ const SAMPLE_OTHERS = 3;
 const primary = (language: string) => language.split(/[-_]/)[0].toLowerCase();
 
 /**
- * The section for `info`'s page: a row for each of `translations`, in their order, and the verse in
- * `info` and three others, those in its own language first, each group in the reader's order.
+ * `translations` in order of the year of their edition, oldest first. Those of the same year keep
+ * their order. Those without a year, whose cell the table leaves blank, come last in their order.
+ */
+export function byEditionYear<T extends Pick<TranslationInfo, 'year'>>(translations: T[]): T[] {
+	const year = (t: T) => t.year || Infinity;
+	return translations
+		.map((t, i) => ({ t, i }))
+		.sort((a, b) => (year(a.t) === year(b.t) ? a.i - b.i : year(a.t) - year(b.t)))
+		.map(({ t }) => t);
+}
+
+/**
+ * The section for `info`'s page: a row for each of `translations`, in order of edition year, and
+ * the verse in `info` and three others, those in its own language first, each group in the
+ * reader's order.
  */
 export function translationCompare(c: Core, info: TranslationInfo, translations: TranslationInfo[]) {
 	const language = pageLanguage(info);
@@ -89,7 +106,7 @@ export function translationCompare(c: Core, info: TranslationInfo, translations:
 			const [a, b] = p.pair.map((id) => abbrev(id)!);
 			return { href: p.path, with: p.pair.find((id) => id !== info.id)!, short: `${a} vs ${b}`, label: `Compare ${a} and ${b} side by side` };
 		});
-	const rows = translations.map((t) => {
+	const rows = byEditionYear(translations).map((t) => {
 		const page = versus.find((v) => v.with === t.id);
 		return {
 			id: t.id,
@@ -124,6 +141,7 @@ export function translationCompare(c: Core, info: TranslationInfo, translations:
 
 	return {
 		heading: words.heading(info.abbrev),
+		caption: words.caption,
 		columns: words.columns,
 		rows,
 		versus: versus.map(({ href, label }) => ({ href, label })),
