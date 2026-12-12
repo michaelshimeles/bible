@@ -174,15 +174,27 @@ final class BibleUITests: XCTestCase {
         // chapters are further down the list.
         let list = app.collectionViews.firstMatch
         let romans = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Romans'")).firstMatch
-        for _ in 0..<6 where !romans.exists { list.swipeUp() }
-        XCTAssertTrue(romans.waitForExistence(timeout: 3))
+        reveal(romans, in: list)
+        XCTAssertTrue(romans.isHittable, "Romans isn't on screen")
         romans.tap()
         let twelve = app.buttons["Romans 12"]
-        for _ in 0..<6 where !twelve.exists { list.swipeUp() }
-        XCTAssertTrue(twelve.waitForExistence(timeout: 3))
+        XCTAssertTrue(twelve.waitForExistence(timeout: 3), "Romans didn't open its chapters")
+        reveal(twelve, in: list)
         twelve.tap()
         expectChapter("Romans 12")
         XCTAssertTrue(verse("Romans 12:1").label.contains("living sacrifice"))
+    }
+
+    /// Drags a list a little at a time until `element` is on screen, towards it if it's loaded.
+    /// A swipe can fling past a row, and on a short sheet a row can stop under the search field,
+    /// where it isn't hittable.
+    private func reveal(_ element: XCUIElement, in list: XCUIElement) {
+        for _ in 0..<15 where !element.isHittable {
+            let down = !element.exists || element.frame.midY > list.frame.midY
+            let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.75 : 0.45))
+            let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.45 : 0.75))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
     }
 
     /// Opens the Books sheet and switches it to sections.
