@@ -1,14 +1,16 @@
 /**
- * A translation's page (/read/kjv) as the server renders it: its title, its description and its
- * "About this translation" section, which must say only what the repository says.
+ * A translation's page (/read/kjv) as the server renders it: its title, its description, its
+ * "About this translation" section and the comparison at its end, which must say only what the
+ * repository says.
  */
 import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { load } from '../../../routes/read/[translation]/+page';
 import Page from '../../../routes/read/[translation]/+page@.svelte';
-import { core, type TranslationInfo } from '../core';
-import { pageLanguage } from './meta';
+import { chapterLabel, core, type Core, type TranslationInfo } from '../core';
+import { pageLanguage, runsText } from './meta';
+import { verseHref } from './pages';
 
 type Data = Exclude<Awaited<ReturnType<typeof load>>, void>;
 const pageData = (translation: string) =>
@@ -31,12 +33,13 @@ const licenseRows = new Map(
 		})
 );
 
+let c: Core;
 let infos: TranslationInfo[];
 /** The English translations: a Spanish one's title and description are in Spanish (spanish.test.ts). */
 let english: TranslationInfo[];
 
 beforeAll(async () => {
-	const c = await core();
+	c = await core();
 	infos = await Promise.all(c.bundled.map((id) => c.load(id)));
 	expect(infos).toHaveLength(9);
 	english = infos.filter((info) => pageLanguage(info) === 'en');
@@ -108,13 +111,172 @@ describe("a translation's page", () => {
 		}
 	});
 
-	it('still links every book of the translation and the other six translations', async () => {
+	it('still links every book of the translation and every other translation', async () => {
 		for (const info of infos) {
 			const data = await pageData(info.id);
 			const { body } = render(Page, { props: { data } as never });
 			const hrefs = new Set([...body.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)].map((m) => m[1]));
 			for (const other of infos.filter((t) => t !== info)) expect(hrefs).toContain(`/read/${other.id}`);
 			expect([...hrefs].filter((h) => new RegExp(`^/read/${info.id}/[^/]+$`).test(h))).toHaveLength(66);
+		}
+	});
+});
+
+/** A section of a rendered page, by the id of its heading. */
+const section = (body: string, id: string) =>
+	body.match(new RegExp(`<section[^>]*aria-labelledby="${id}"[^>]*>([\\s\\S]*?)</section>`))?.[1];
+
+/** A table's rows below its head, each as its cells' text and the link in its first cell. */
+const rows = (html: string) =>
+	[...html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/)![1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(([, row]) => ({
+		cells: [...row.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((m) => text(m[1]).trim()),
+		href: row.match(/<a\b[^>]*\shref="([^"]*)"/)?.[1]
+	}));
+
+/** The words of the section's labels, in each language of the site's pages. */
+const LABELS = {
+	en: {
+		heading: (abbrev: string) => `Compare ${abbrev} with other translations`,
+		columns: ['Translation', 'Language', 'Edition', 'Licence', 'Words of Christ in red'],
+		yes: 'Yes',
+		no: 'No',
+		languages: { en: 'English', es: 'Spanish' } as Record<string, string>,
+		sample: (abbrevs: string[]) => `John 3:16 in ${abbrevs.slice(0, -1).join(', ')} and ${abbrevs.at(-1)}`
+	},
+	es: {
+		heading: (abbrev: string) => `Compara la ${abbrev} con otras traducciones`,
+		columns: ['Traducción', 'Idioma', 'Edición', 'Licencia', 'Palabras de Cristo en rojo'],
+		yes: 'Sí',
+		no: 'No',
+		languages: { en: 'Inglés', es: 'Español' } as Record<string, string>,
+		sample: (abbrevs: string[]) => `Juan 3:16 en ${abbrevs.slice(0, -1).join(', ')} y ${abbrevs.at(-1)}`
+	}
+};
+
+/** Each licence the core gives a bundled translation, in Spanish. */
+const LICENCES_ES: Record<string, string> = {
+	'Public Domain': 'Dominio público',
+	'Public Domain (outside the United Kingdom)': 'Dominio público (fuera del Reino Unido)',
+	'Public Domain (dedicated April 30, 2023)': 'Dominio público (desde el 30 de abril de 2023)'
+};
+
+/** John 3, where the sample verse is. */
+const JOHN_3 = () => c.books.find((b) => b.name === 'John')!.firstChapter + 2;
+
+describe("a translation's page compares it with the others", () => {
+	it('at the end of the page, under a heading in the language of the page', async () => {
+		for (const info of infos) {
+			const data = await pageData(info.id);
+			const { body } = render(Page, { props: { data } as never });
+			const words = LABELS[pageLanguage(info)];
+			const shown = section(body, 'compare');
+			expect(shown, info.id).toBeDefined();
+			expect(text(shown!.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)![1]).trim()).toBe(words.heading(info.abbrev));
+			expect([...shown!.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(words.columns);
+			// The "About this translation" section says the other translations are at the end.
+			expect(body.indexOf('aria-labelledby="compare"')).toBeGreaterThan(body.indexOf('aria-label="New Testament"'));
+			expect(data.about.join(' ')).toContain('other translations on Simply My Bible are at the end of this page');
+			// A Spanish page's labels are all Spanish (the names and verses are as the translations give them).
+			if (pageLanguage(info) === 'es') {
+				let labels = text(shown!.replace(/<dd[\s\S]*?<\/dd>/g, ''));
+				for (const t of infos) labels = labels.replaceAll(t.name, '');
+				expect(labels, info.id).not.toMatch(/\b(Compare|Translation|Language|Edition|Licence|License|Public|Words|Yes|in red)\b/);
+			}
+		}
+	});
+
+	it('with a row for every translation on the site, each cell from what the core and LICENSES say of it', async () => {
+		// The core marks the words of Christ only in the KJV's and the WEB's texts.
+		expect(infos.filter((t) => t.redLetters).map((t) => t.id)).toEqual(['kjv', 'web']);
+		for (const info of infos) {
+			const data = await pageData(info.id);
+			const { body } = render(Page, { props: { data } as never });
+			const language = pageLanguage(info);
+			const words = LABELS[language];
+			const table = rows(section(body, 'compare')!);
+			expect(table, info.id).toHaveLength(infos.length);
+			table.forEach((row, i) => {
+				const t = infos[i];
+				const licence = language === 'es' ? LICENCES_ES[t.license] : t.license;
+				expect(licence, t.license).toBeDefined();
+				expect(row.cells, `${info.id}: ${t.id}`).toEqual([
+					`${t.abbrev} ${t.name}`,
+					words.languages[t.language],
+					String(t.year),
+					licence,
+					t.redLetters ? words.yes : words.no
+				]);
+				// Its own row is no link; every other one links to its translation's page.
+				expect(row.href, `${info.id}: ${t.id}`).toBe(t === info ? undefined : `/read/${t.id}`);
+				// The year and the licence are LICENSES/README.md's.
+				expect(licenseRows.get(t.id), t.id).toContain(String(t.year));
+				expect(licenseRows.get(t.id), t.id).toContain('| Public domain |');
+				expect(t.license, t.id).toMatch(/^Public Domain\b/);
+			});
+		}
+	});
+
+	it('and shows John 3:16 in it and three others, those in its own language first, each linked to the verse', async () => {
+		const expected: Record<string, string[]> = {
+			kjv: ['kjv', 'web', 'bsb', 'asv'],
+			web: ['web', 'kjv', 'bsb', 'asv'],
+			bsb: ['bsb', 'kjv', 'web', 'asv'],
+			asv: ['asv', 'kjv', 'web', 'bsb'],
+			ylt: ['ylt', 'kjv', 'web', 'bsb'],
+			dby: ['dby', 'kjv', 'web', 'bsb'],
+			wbs: ['wbs', 'kjv', 'web', 'bsb'],
+			rv1909: ['rv1909', 'bes', 'kjv', 'web'],
+			bes: ['bes', 'rv1909', 'kjv', 'web']
+		};
+		for (const info of infos) {
+			const data = await pageData(info.id);
+			const { body } = render(Page, { props: { data } as never });
+			const words = LABELS[pageLanguage(info)];
+			const shown = section(body, 'compare')!;
+			const ids = expected[info.id];
+			const abbrevs = ids.map((id) => c.info(id)!.abbrev);
+			expect(text(shown.match(/<h3[^>]*>([\s\S]*?)<\/h3>/)?.[1] ?? '').trim(), info.id).toBe(words.sample(abbrevs));
+			const verses = [...shown.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd lang="([^"]*)"[^>]*>([\s\S]*?)<\/dd>/g)].map(
+				([, dt, lang, dd]) => ({
+					href: dt.match(/<a\b[^>]*\shref="([^"]*)"/)?.[1],
+					label: text(dt).trim(),
+					lang,
+					text: text(dd).trim()
+				})
+			);
+			expect(verses, info.id).toEqual(
+				ids.map((id) => {
+					const t = c.info(id)!;
+					const verse = c.verse(id, { book: 42, chapter: 3, verse: 16 })!;
+					return {
+						href: verseHref(c.books, id, JOHN_3(), 16),
+						// The verse as its translation names it: "Juan 3:16" in a Spanish one.
+						label: `${c.chapterLabel(id, JOHN_3())}:16 (${t.abbrev})`,
+						lang: t.language,
+						text: runsText(verse.runs)
+					};
+				})
+			);
+			// The core's text, from translations in the public domain (LICENSES/README.md).
+			for (const id of ids) expect(licenseRows.get(id), id).toContain('| Public domain |');
+		}
+		expect(chapterLabel(JOHN_3())).toBe('John 3');
+	});
+
+	it('in facts only: no rankings, no judgements, no new structured data', async () => {
+		const names = infos.map((t) => t.name);
+		for (const info of infos) {
+			const data = await pageData(info.id);
+			const { head, body } = render(Page, { props: { data } as never });
+			const table = section(body, 'compare')!.replace(/<dl[\s\S]*<\/dl>/, '');
+			let shown = text(table);
+			for (const name of names) shown = shown.replaceAll(name, '');
+			expect(shown, info.id).not.toMatch(
+				/\b(best|better|most|popular|famous|beloved|trusted|accurate|accuracy|reliable|faithful|literal|literally|readable|easy|simple|simplest|modern|greatest|finest|oldest)\b/i
+			);
+			expect(head, info.id).not.toContain('FAQPage');
+			const graph = JSON.parse(head.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1])['@graph'];
+			expect(graph.map((n: { '@type': string }) => n['@type']).sort(), info.id).toEqual(['BreadcrumbList', 'WebPage', 'WebSite']);
 		}
 	});
 });

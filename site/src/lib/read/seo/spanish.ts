@@ -6,7 +6,8 @@
  *
  * They say only what the core says of the translation (its name, abbreviation, year and licence,
  * from crates/core/src/bundled.rs) and what translation.ts says of every translation: all 66
- * books, free online, from eBible.org's text. The pages' own headings and links stay in English.
+ * books, free online, from eBible.org's text. The pages' own headings and links stay in English,
+ * except the comparison at the end of the translation's page (compare.ts).
  */
 import type { TranslationInfo } from '../core';
 import { BRAND } from './meta';
