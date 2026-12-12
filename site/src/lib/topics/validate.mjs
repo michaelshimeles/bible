@@ -1,7 +1,7 @@
 // Validates topics.json against the repo's own data (data/translations/{kjv,bsb}.bbl via the
 // site's wasm core) and against the schema/copy rules. Exit code 1 on any failure.
 import { readFileSync } from 'node:fs';
-import { bible, books, bookSlug, siteName } from './lib.mjs';
+import { bible, books, bookSlug, TITLE_MAX, titleFor } from './lib.mjs';
 
 const topics = JSON.parse(readFileSync(new URL('./topics.json', import.meta.url)));
 const errors = [], warn = [];
@@ -11,11 +11,17 @@ let verses = 0, textChecks = 0;
 
 if (topics.length !== 50) err('*', `expected 50 topics, got ${topics.length}`);
 if (slugs.size !== topics.length) err('*', 'duplicate topic slugs');
+if (new Set(topics.map((t) => t.title)).size !== topics.length) err('*', 'duplicate titles');
+if (new Set(topics.map((t) => t.description)).size !== topics.length) err('*', 'duplicate descriptions');
 for (const t of topics) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(t.slug)) err(t.slug, 'bad slug');
   const n = t.verses.length; verses += n;
   if (n < 20 || n > 30) err(t.slug, `verse count ${n} outside 20-30`);
-  if (t.title !== `${n} Bible Verses About ${t.topic} (KJV & BSB) | ${siteName}`) err(t.slug, `title mismatch: ${t.title}`);
+  // The title's opening, then the translations that fit and the site's name (titleFor).
+  const head = t.title.replace(/( \((KJV & BSB|KJV)\))? \| [^|]+$/, '');
+  if (!head.startsWith(`${n} `) || !/Bible Verses/.test(head)) err(t.slug, `title doesn't start "${n} … Bible Verses": ${t.title}`);
+  if (t.title !== titleFor(head)) err(t.slug, `title isn't titleFor(${JSON.stringify(head)}): ${t.title}`);
+  if (t.title.length > TITLE_MAX) warn.push(`${t.slug}: title ${t.title.length} chars > ${TITLE_MAX} even without the translations`);
   if (t.description.length > 155) err(t.slug, `description ${t.description.length} chars > 155`);
   if (!t.description.startsWith(`${n} `)) err(t.slug, 'description count != verse count');
   const words = t.intro.trim().split(/\s+/).length;
@@ -54,5 +60,6 @@ console.log(`topics: ${topics.length}`);
 console.log(`verses: ${verses} (unique refs: ${new Set(topics.flatMap((t) => t.verses.map((v) => v.ref))).size})`);
 console.log(`verse text checks against repo .bbl data: ${textChecks}`);
 console.log(`related links: ${topics.reduce((a, t) => a + t.related.length, 0)} (one-way, informational: ${oneWay.length})`);
+warn.forEach((w) => console.log(`note: ${w}`));
 console.log(errors.length ? `FAIL: ${errors.length} error(s)\n` + errors.join('\n') : 'PASS: all checks passed');
 process.exit(errors.length ? 1 : 0);

@@ -2,8 +2,10 @@
  * How a topic's page sets out its verses: by testament, in the Bible's order, with verses that
  * follow one another in a chapter shown together as one passage (Romans 8:38–39). The summary
  * under the page's heading is made from the list alone: how many verses, from how many books and
- * which testament, and the translations they're printed in.
+ * which testament, and the translations they're printed in. The same list, verse by verse, is the
+ * page's ItemList for search engines.
  */
+import { SITE_URL } from '#lib/config.js';
 
 export interface Placed {
 	/** The core's Book.index, 0 to 65. */
@@ -33,6 +35,25 @@ export function passages<T extends Placed>(verses: T[]): T[][] {
 /** A passage's reference from its first verse's: "Romans 8:38" and 39 give "Romans 8:38–39". */
 export const passageRef = (first: { ref: string; verse: number }, last: { verse: number }) =>
 	last.verse === first.verse ? first.ref : `${first.ref}–${last.verse}`;
+
+/**
+ * The page's verses as a schema.org ItemList for its JSON-LD, the WebPage's main entity: each
+ * verse's reference and the address of its own page, which the page links, in the page's order.
+ */
+export function verseList(path: string, name: string, verses: { ref: string; href: string }[]) {
+	return {
+		'@type': 'ItemList',
+		'@id': `${SITE_URL}${path}#verses`,
+		name,
+		numberOfItems: verses.length,
+		itemListElement: verses.map((v, i) => ({
+			'@type': 'ListItem',
+			position: i + 1,
+			name: v.ref,
+			url: `${SITE_URL}${v.href}`
+		}))
+	};
+}
 
 /** "a", "a and b", "a, b and c". */
 export const listed = (items: string[]) =>

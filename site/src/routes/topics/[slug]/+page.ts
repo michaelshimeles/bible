@@ -3,16 +3,16 @@ import { SITE_NAME } from '#lib/config.js';
 import { bookSlug, chapterPath } from '#lib/read/books.js';
 import { core } from '#lib/read/core.js';
 import { runsText } from '#lib/read/seo/meta.js';
-import { verseHref } from '#lib/read/seo/pages.js';
+import { hasVersePages, verseHref } from '#lib/read/seo/pages.js';
 import { TOPIC_TRANSLATIONS, TOPICS_PATH, topicName, topicPath, topics } from '#lib/topics/index.js';
-import { passageRef, passages, summary } from '#lib/topics/page.js';
+import { passageRef, passages, summary, verseList } from '#lib/topics/page.js';
 import type { EntryGenerator, PageLoad } from './$types';
 
 /**
  * A topic from lib/topics/topics.json, each verse in the KJV and the BSB with links to its pages and
  * its chapter, set out by testament in the Bible's order (lib/topics/page.ts): a plain page, no app
  * (see the verse page's +page.ts). The verses' text comes from the core here, as the page is
- * prerendered.
+ * prerendered. Its JSON-LD names the same verses, in the same order, as an ItemList.
  */
 export const prerender = true;
 export const csr = false;
@@ -27,6 +27,10 @@ export const load: PageLoad = async ({ params }) => {
 	// empty verse. validate.mjs checks the same things; this is for an edit that skipped it.
 	const wrong = (why: string) => new Error(`topics.json: ${topic.slug}: ${why} (run build.mjs and validate.mjs)`);
 	if (!topic.title.endsWith(` | ${SITE_NAME}`)) throw wrong(`the title doesn't end in " | ${SITE_NAME}"`);
+	// Both say how many verses the page lists.
+	const count = `${topic.verses.length} `;
+	if (!topic.title.startsWith(count) || !topic.description.startsWith(count))
+		throw wrong(`the title and the description don't start with its ${topic.verses.length} verses`);
 	const c = await core();
 	const translations = await Promise.all(TOPIC_TRANSLATIONS.map((id) => c.load(id)));
 	const verses = topic.verses.map((v) => {
@@ -74,6 +78,7 @@ export const load: PageLoad = async ({ params }) => {
 							label: `${ref} in the ${t.abbrev}`,
 							href: run.length === 1 ? first.texts[i].href : chapterPath(c.books, t.id, first.index, first.verse),
 							verses: run.map((v) => ({
+								ref: v.ref,
 								number: v.verse,
 								label: `${v.ref} in the ${t.abbrev}`,
 								runs: v.texts[i].runs,
@@ -86,6 +91,12 @@ export const load: PageLoad = async ({ params }) => {
 		})
 		.filter((s) => s.count > 0);
 	const path = topicPath(topic.slug);
+	const heading = `Bible Verses About ${topic.topic}`;
+	// Each verse's own page in the first translation (the KJV), as the page links it: from its number
+	// in a passage, or from the translation's name beside a verse on its own. A translation without
+	// verse pages links its chapters instead, which aren't the verses' pages: then there's no list.
+	const shown = sections.flatMap((s) => s.passages.flatMap((p) => p.texts[0].verses));
+	const list = hasVersePages(c.bundled, translations[0].id) ? verseList(path, heading, shown) : undefined;
 	return {
 		meta: {
 			title: topic.title,
@@ -95,9 +106,10 @@ export const load: PageLoad = async ({ params }) => {
 				{ name: 'Home', path: '/' },
 				{ name: 'Topics', path: TOPICS_PATH },
 				{ name: topicName(topic), path }
-			]
+			],
+			mainEntity: list
 		},
-		heading: `Bible Verses About ${topic.topic}`,
+		heading,
 		summary: summary(verses, translations),
 		intro: topic.intro,
 		notice: translations.map((t) => t.copyright),
