@@ -67,14 +67,17 @@
 						<tr class:current={!r.href}>
 							<th scope="row">
 								{#if r.href}<a class="t" href={r.href}><span class="abbrev">{r.abbrev}</span> <span>{r.name}</span></a
-									>{:else}<span class="t"><span class="abbrev">{r.abbrev}</span> <span>{r.name}</span></span>{/if}
+									>{:else}<span class="t"><span class="abbrev">{r.abbrev}</span> <span>{r.name}</span></span>{/if}{#if r.versus}{' '}<a
+										class="vs"
+										href={r.versus.href}>{r.versus.label}</a
+									>{/if}
 							</th>
 							{#each r.cells as cell, i (i)}<td>{cell}</td>{/each}
 						</tr>
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</div>{#each data.compare.versus as v (v.href)}<p class="versus"><a href={v.href}>{v.label}</a></p>{/each}
 
 		<h3>{data.compare.sample.heading}</h3>
 		<dl class="sample">
@@ -235,6 +238,29 @@
 
 	.current .abbrev {
 		color: var(--ink);
+	}
+
+	/* The page that sets this row's translation beside the page's own (/compare/kjv-vs-bsb). */
+	.vs {
+		display: inline-block;
+		margin-top: 2px;
+		color: var(--accent);
+		font: var(--type-small);
+		font-weight: 600;
+	}
+
+	.versus {
+		margin-top: 16px;
+		font: var(--type-ui-strong);
+	}
+
+	.versus a {
+		color: var(--accent);
+	}
+
+	.versus a:hover,
+	.vs:hover {
+		text-decoration: underline;
 	}
 
 	/* .compare outranks read.css's margin reset, whichever stylesheet comes first. */

@@ -7,7 +7,7 @@ import { pageLanguage, type PageLanguage } from '#lib/read/seo/meta.js';
 serveCoreFiles(bundled);
 
 const reader = (path: string) =>
-	['/read', '/topics', '/ark-of-the-covenant'].some((p) => path === p || path.startsWith(`${p}/`));
+	['/read', '/topics', '/ark-of-the-covenant', '/compare'].some((p) => path === p || path.startsWith(`${p}/`));
 
 /**
  * The language of a translation's pages (seo/meta.ts): "es" on a Spanish translation's own page
@@ -20,7 +20,7 @@ async function language(translation: string | undefined): Promise<PageLanguage> 
 }
 
 /**
- * Reader pages (and the topic and object pages, set like them) carry the reader's default
+ * Reader pages (and the topic, object and comparison pages, set like them) carry the reader's default
  * appearance in the HTML; app.html swaps in the saved one. A translation's pages are in its
  * language.
  */
