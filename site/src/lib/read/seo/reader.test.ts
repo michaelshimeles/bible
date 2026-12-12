@@ -1,5 +1,9 @@
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { load } from '../../../routes/read/+layout.server';
+import ReadLayout from '../../../routes/read/+layout.svelte';
+import { core } from '../core';
 import { sitemaps } from './sitemap';
 
 type Data = Exclude<Awaited<ReturnType<typeof load>>, void>;
@@ -44,5 +48,50 @@ describe('/read', () => {
 		const pages = (await sitemaps()).find((s) => s.file === 'pages.xml')!;
 		expect(pages.paths).toContain('/read');
 		expect(new Set(pages.paths).size).toBe(pages.paths.length);
+	});
+});
+
+describe("a chapter's page, as the server renders it", () => {
+	const nothing = createRawSnippet(() => ({ render: () => '<span></span>' }));
+	const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+	/** The page's body without Svelte's comments. */
+	const body = (data: Data) =>
+		render(ReadLayout, { props: { data, children: nothing } as never }).body.replace(/<!--[\s\S]*?-->/g, '');
+	/** The h1 and the line after it: the translation, linked to its page. */
+	const HEAD = /<h1[^>]*>(.*?)<\/h1>\s*<p class="version[^"]*"><a href="([^"]*)"[^>]*>([^<]*)<\/a><\/p>/;
+
+	it('names its translation under the h1, as a verse page does, linked to the translation’s page', { timeout: 120_000 }, async () => {
+		const c = await core();
+		const named: Record<string, string> = {};
+		for (const id of c.bundled) {
+			const data = await read({ translation: id, book: '1-john', chapter: '4' });
+			const info = c.info(id)!;
+			const head = HEAD.exec(body(data));
+			expect(head, id).not.toBeNull();
+			const [, h1, href, version] = head!;
+			// The h1 still names just the chapter, as the title does.
+			expect(text(h1), id).toBe(data.label);
+			expect(href, id).toBe(`/read/${id}`);
+			expect(version, id).toBe(`${info.name} (${info.abbrev})`);
+			named[id] = version;
+		}
+		expect(named).toMatchObject({
+			kjv: 'King James Version (KJV)',
+			web: 'World English Bible (WEB)',
+			rv1909: 'Reina-Valera 1909 (RV1909)',
+			bes: 'La Biblia en Español Sencillo (BES)'
+		});
+	});
+
+	it('names it under a first chapter’s head and a psalm’s too', { timeout: 60_000 }, async () => {
+		for (const [book, chapter, h1] of [
+			['james', '1', 'James 1'],
+			['psalms', '5', 'Psalm 5']
+		]) {
+			const html = body(await read({ translation: 'kjv', book, chapter }));
+			const head = /<header class="head[^"]*">(.*?)<\/header>/.exec(html)![1];
+			expect(text(/<h1[^>]*>(.*?)<\/h1>/.exec(head)![1])).toBe(h1);
+			expect(head).toMatch(/<p class="version[^"]*"><a href="\/read\/kjv"[^>]*>King James Version \(KJV\)<\/a><\/p>$/);
+		}
 	});
 });
