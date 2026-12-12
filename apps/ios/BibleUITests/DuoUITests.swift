@@ -213,7 +213,7 @@ extension XCUIApplication {
         XCTAssertTrue(buttons["Clear selection"].waitForExistence(timeout: 3), "\(id) wasn't selected", file: file, line: line)
     }
 
-    /// Copies the selection and returns where the toast came up, read at once: it's gone 1.6
+    /// Copies the selection and returns where the toast came to rest, read at once: it's gone 1.6
     /// seconds later. Taps Copy once more if no toast comes up, since the simulator sometimes
     /// drops a tap's touch-up and leaves the button pressed.
     @discardableResult
@@ -226,7 +226,17 @@ extension XCUIApplication {
             shown = message.waitForExistence(timeout: 2)
         }
         XCTAssertTrue(shown, "no \"\(toast)\"", file: file, line: line)
-        return shown ? message.frame : .null
+        guard shown else { return .null }
+        // It slides up into place: read where it comes to rest.
+        var frame = message.frame
+        for _ in 0..<6 {
+            usleep(150_000)
+            guard message.exists else { break }
+            let next = message.frame
+            if next == frame { break }
+            frame = next
+        }
+        return frame
     }
 
     /// Runs a second try, noting it in the test's results so retries stay visible.
