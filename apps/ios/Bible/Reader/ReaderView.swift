@@ -538,7 +538,7 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
                     e.accessibilityIdentifier = reference
                     e.accessibilityFrameInContainerSpace = bands.dropFirst().reduce(first) { $0.union($1) }
                         .offsetBy(dx: 0, dy: p.y)
-                    e.activationBand = bands.max { $0.width < $1.width }?.offsetBy(dx: 0, dy: p.y)
+                    e.bands = bands.map { $0.offsetBy(dx: 0, dy: p.y) }
                     chapter.append(e)
                 }
                 elements += chapter.sorted {
@@ -555,16 +555,28 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
         weak var reader: ReaderView?
         var chapter = 0
         var verse = 0
-        /// The verse's longest line, in the reader's coordinates.
-        var activationBand: CGRect?
+        /// The verse's lines, in the reader's coordinates.
+        var bands: [CGRect] = []
 
         /// Where Voice Control, Switch Control and UI tests tap: the middle of the verse's longest
-        /// line. The middle of its frame, the default, can fall between two lines or on the next
-        /// verse's words when the verse wraps.
+        /// line on screen below the top bar (of its longest line, when none is). The middle of its
+        /// frame, the default, can fall between two lines or on the next verse's words when the
+        /// verse wraps.
         override var accessibilityActivationPoint: CGPoint {
             get {
-                guard let reader, let band = activationBand else { return super.accessibilityActivationPoint }
-                let frame = UIAccessibility.convertToScreenCoordinates(band, in: reader)
+                guard let reader, !bands.isEmpty else { return super.accessibilityActivationPoint }
+                var visible = reader.bounds
+                let bar = min(max(0, reader.readingLine - 12), visible.height)
+                visible.origin.y += bar
+                visible.size.height -= bar
+                let shown = bands.compactMap { band -> CGRect? in
+                    let part = band.intersection(visible)
+                    return part.isNull || part.isEmpty ? nil : part
+                }
+                guard let line = (shown.isEmpty ? bands : shown).max(by: { $0.width < $1.width }) else {
+                    return super.accessibilityActivationPoint
+                }
+                let frame = UIAccessibility.convertToScreenCoordinates(line, in: reader)
                 return CGPoint(x: frame.midX, y: frame.midY)
             }
             set {}
