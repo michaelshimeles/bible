@@ -538,6 +538,7 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
                     e.accessibilityIdentifier = reference
                     e.accessibilityFrameInContainerSpace = bands.dropFirst().reduce(first) { $0.union($1) }
                         .offsetBy(dx: 0, dy: p.y)
+                    e.activationBand = bands.max { $0.width < $1.width }?.offsetBy(dx: 0, dy: p.y)
                     chapter.append(e)
                 }
                 elements += chapter.sorted {
@@ -554,6 +555,20 @@ final class ReaderView: UIScrollView, UIScrollViewDelegate {
         weak var reader: ReaderView?
         var chapter = 0
         var verse = 0
+        /// The verse's longest line, in the reader's coordinates.
+        var activationBand: CGRect?
+
+        /// Where Voice Control, Switch Control and UI tests tap: the middle of the verse's longest
+        /// line. The middle of its frame, the default, can fall between two lines or on the next
+        /// verse's words when the verse wraps.
+        override var accessibilityActivationPoint: CGPoint {
+            get {
+                guard let reader, let band = activationBand else { return super.accessibilityActivationPoint }
+                let frame = UIAccessibility.convertToScreenCoordinates(band, in: reader)
+                return CGPoint(x: frame.midX, y: frame.midY)
+            }
+            set {}
+        }
 
         override func accessibilityActivate() -> Bool {
             guard let reader else { return false }
