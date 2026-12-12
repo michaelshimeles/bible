@@ -43,16 +43,17 @@ jobs:
       - name: UI tests
         run: |
           set -o pipefail
+          # The result bundle goes outside target/, which rust-cache saves and restores.
           xcodebuild -project apps/ios/Bible.xcodeproj -scheme Bible -configuration Release \
             -derivedDataPath target/ios/DerivedData -destination "id=$UDID" \
-            -resultBundlePath target/ios/Duo.xcresult test 2>&1 |
+            -resultBundlePath "$RUNNER_TEMP/Duo.xcresult" test 2>&1 |
             grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|\*\* TEST"
       - name: Summary
         if: always()
-        run: xcrun xcresulttool get test-results summary --path target/ios/Duo.xcresult --compact || true
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Duo.xcresult" --compact || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-duo-ui-tests
-          path: target/ios/Duo.xcresult
+          path: ${{ runner.temp }}/Duo.xcresult
           retention-days: 14
