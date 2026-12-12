@@ -11,7 +11,7 @@ Written by Marketing against `56e1c91` and checked again against the tree it was
 | File | What it is |
 |---|---|
 | `topics.json` | The output: an array of 50 topic objects (schema below). |
-| `topics.src.mjs` | The hand-written source: slugs, copy (description, intro, related) and reference lists. Edit this, not the JSON. |
+| `topics.src.mjs` | The hand-written source: slugs, copy (title where it differs, description, intro, related) and reference lists. Edit this, not the JSON. |
 | `build.mjs` | Expands the refs, drops any ref missing from the KJV or the BSB, caps each topic at 30, and writes `topics.json`. |
 | `validate.mjs` | Checks every verse against the repo data and checks every content rule (see below). Exits 1 on failure. |
 | `lib.mjs` | Loads `site/src/lib/read/wasm/bible_bg.wasm` and the two `.bbl` files in Node, from this checkout, and reads `SITE_NAME` from `site/src/lib/config.ts`. |
@@ -27,7 +27,7 @@ skips the `.mjs` files (`site/tsconfig.json`).
 type Topic = {
   slug: string;          // URL segment: /topics/{slug}, e.g. "gods-love", "new-beginnings"
   topic: string;         // display name, e.g. "God's Love", "the Holy Spirit", "Grief and Loss"
-  title: string;         // <title>: "{N} Bible Verses About {topic} (KJV & BSB) | Simply My Bible", N = verses.length
+  title: string;         // <title>: "{N} Bible Verses About {topic} (KJV & BSB) | Simply My Bible", N = verses.length (see Titles)
   description: string;   // meta description, at most 155 chars, starts with N
   intro: string;         // 60-100 words of original copy (plain text; may contain straight quotes)
   related: string[];     // 4-6 slugs, all guaranteed to exist in this file, never the page's own slug
@@ -45,7 +45,16 @@ type Verse = {
 ```
 
 The title's last part is the site's name, `SITE_NAME` in `site/src/lib/config.ts`. If that changes,
-run `build.mjs` again: the route stops the build on a title that doesn't end in it.
+run `build.mjs` again: the route stops the build on a title that doesn't end in it, or on a title or
+description that doesn't start with the number of verses.
+
+## Titles
+
+A title opens with "{N} Bible Verses About {topic}", or with a topic's own `title` in
+`topics.src.mjs` where people search in other words: "27 Encouraging Bible Verses", "29 Bible
+Verses & Quotes About Death", "27 Bible Verses for Protection". `titleFor` in `lib.mjs` then adds
+the translations, as far as they fit in 60 characters: "(KJV & BSB)", else "(KJV)", since searches
+add "kjv" and never "bsb", else nothing. Gratitude's title runs past 60 without them.
 
 ## Verse text
 
@@ -70,6 +79,10 @@ The page doesn't keep the file's order. Under the heading, a summary made from t
 translations), then the intro, then the verses under Old Testament and New Testament in the
 Bible's order. Verses that follow one another in a chapter show as one passage, "Hebrews 10:24–25".
 
+Its JSON-LD has the WebPage and its breadcrumbs, and an ItemList as the WebPage's main entity:
+the same verses in the same order, each named by its reference ("Hebrews 10:24") with the address
+of its KJV page, which the page links (`verseList` in `page.ts`).
+
 ## Links
 
 Each verse links to its verse page in both translations, `/read/{translation}/{book_slug}/{chapter}/{verse}`,
@@ -85,7 +98,8 @@ every topic, and the topics sitemap (`/sitemaps/topics.xml`) names the index and
 
 - There are exactly 50 topics, and the slugs are unique and kebab-case.
 - Each topic has 20-30 verses, with no duplicate verses inside a topic.
-- `title` matches the exact template with N equal to `verses.length`. `description` is at most 155 chars and starts with N.
+- `title` starts with N equal to `verses.length` and is `titleFor` its opening (see Titles). `description` is at most 155 chars and starts with N.
+- No two topics share a title or a description.
 - `intro` is 60-100 words.
 - `related` has 4-6 entries. Every entry exists, none is the page's own slug, and none repeats.
 - `book_index`, `book`, `book_slug` and `ref` all agree with the core's book table and `bookSlug()`.

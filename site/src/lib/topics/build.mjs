@@ -3,7 +3,7 @@
 // topics.json holds references only: the pages take each verse's text from the core when they're
 // prerendered.
 import { writeFileSync } from 'node:fs';
-import { bible, books, bookSlug, siteName } from './lib.mjs';
+import { bible, books, bookSlug, titleFor } from './lib.mjs';
 import src from './topics.src.mjs';
 
 const MAX = 30;
@@ -38,7 +38,7 @@ const out = src.map((t) => {
   const N = verses.length;
   return {
     slug: t.slug, topic: t.topic,
-    title: `${N} Bible Verses About ${t.topic} (KJV & BSB) | ${siteName}`,
+    title: titleFor((t.title ?? '{N} Bible Verses About {topic}').replace('{N}', N).replace('{topic}', t.topic)),
     description: t.description.replace('{N}', N),
     intro: t.intro, related: t.related, verses,
   };
