@@ -124,17 +124,22 @@ struct ChromeLayout {
         let across = areas.horizontalFold.flatMap { $0.lowerBound > barBottom ? $0 : nil }
         if let across { readerHeight = safeArea.top + across.lowerBound }
 
-        // A camera beside the text, below the bar, moves the text in on its side.
+        // A camera beside the text, below the bar, moves the text in on its side. The text
+        // scrolls on under one in the middle, as it does under the status bar.
         let textBottom = across?.lowerBound ?? size.height
         var span = textSpan ?? 0...windowWidth
         var moved = false
         for r in areas.occlusions where r.maxY > barBottom && r.minY < textBottom {
             let x = toWindow(r.minX...r.maxX)
+            let third = (span.upperBound - span.lowerBound) / 3
+            let middle = (x.lowerBound + x.upperBound) / 2
             guard x.overlaps(span) else { continue }
-            if x.lowerBound + x.upperBound < span.lowerBound + span.upperBound {
+            if middle < span.lowerBound + third {
                 span = min(max(span.lowerBound, x.upperBound), span.upperBound)...span.upperBound
-            } else {
+            } else if middle > span.upperBound - third {
                 span = span.lowerBound...max(min(span.upperBound, x.lowerBound), span.lowerBound)
+            } else {
+                continue
             }
             moved = true
         }

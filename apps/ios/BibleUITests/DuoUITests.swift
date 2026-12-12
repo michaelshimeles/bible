@@ -82,6 +82,9 @@ final class DuoUITests: XCTestCase {
         snap("cameras")
         let john = (1...12).map { "John 1:\($0)" }
         for frame in frames { app.expectClear(of: frame, verses: john) }
+        // Only the camera beside the text moves it in; the column keeps most of the width.
+        XCTAssertGreaterThan(
+            app.verse("John 1:1").frame.width, app.reader.frame.width / 2, "the cameras squeezed the text")
 
         app.select("John 1:4")
         XCTAssertTrue(app.selectionAction("Copy").exists)

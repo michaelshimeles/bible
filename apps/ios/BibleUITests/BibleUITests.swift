@@ -146,7 +146,7 @@ final class BibleUITests: XCTestCase {
                 // of the screen: the extra width it needs is more than the bar has free between
                 // the translation and the tools, less the bar's spacing (10 points each side of
                 // its spacer).
-                if visible == short {
+                if visible == short && short != title {
                     let extra = fullWidth + 26 - reference.frame.width
                     let free = app.buttons["search"].frame.minX - 4 - app.buttons["translation"].frame.maxX - 20
                     XCTAssertGreaterThan(extra, free - 1, "Use the full reference when it fits at \(size)")
@@ -170,10 +170,15 @@ final class BibleUITests: XCTestCase {
         let layout = app.buttons["book-layout"]
         XCTAssertTrue(layout.waitForExistence(timeout: 3))
         XCTAssertEqual(layout.value as? String, "All books", "the default")
+        // The sheet opens at John. On a small sheet (iPad, iPhone Duo open) Romans and its
+        // chapters are further down the list.
+        let list = app.collectionViews.firstMatch
         let romans = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Romans'")).firstMatch
+        for _ in 0..<6 where !romans.exists { list.swipeUp() }
         XCTAssertTrue(romans.waitForExistence(timeout: 3))
         romans.tap()
         let twelve = app.buttons["Romans 12"]
+        for _ in 0..<6 where !twelve.exists { list.swipeUp() }
         XCTAssertTrue(twelve.waitForExistence(timeout: 3))
         twelve.tap()
         expectChapter("Romans 12")
