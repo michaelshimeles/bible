@@ -35,15 +35,27 @@ export const chapterPages = (c: Core): ChapterPage[] =>
 		Array.from({ length: book.chapters }, (_, i) => ({ translation, book, chapter: i + 1 }))
 	);
 
+/** Whether a translation's verses have pages of their own: a bundled one in VERSE_PAGES. */
+export const hasVersePages = (bundled: readonly string[], translation: string) =>
+	VERSE_PAGES.includes(translation) && bundled.includes(translation);
+
+/**
+ * The numbers of a chapter's verses that have pages of their own, which the sitemaps list too. That
+ * is all of them in a translation with verse pages and none in another. `index` counts chapters
+ * from 0, as the core does. The translation must be loaded.
+ */
+export const chapterVerses = (c: Core, translation: string, index: number): number[] =>
+	hasVersePages(c.bundled, translation) ? c.verses(translation, index).map((v) => v.number) : [];
+
 /** The verses with pages of their own: every verse a VERSE_PAGES translation has (/read/kjv/john/3/16). */
 export async function versePages(c: Core): Promise<VersePage[]> {
 	const out: VersePage[] = [];
-	for (const translation of VERSE_PAGES.filter((id) => c.bundled.includes(id))) {
+	for (const translation of VERSE_PAGES.filter((id) => hasVersePages(c.bundled, id))) {
 		await c.load(translation);
 		for (const book of c.books) {
 			for (let chapter = 1; chapter <= book.chapters; chapter++) {
-				for (const v of c.verses(translation, book.firstChapter + chapter - 1)) {
-					out.push({ translation, book, chapter, verse: v.number });
+				for (const verse of chapterVerses(c, translation, book.firstChapter + chapter - 1)) {
+					out.push({ translation, book, chapter, verse });
 				}
 			}
 		}
