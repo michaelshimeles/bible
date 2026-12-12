@@ -25,7 +25,8 @@ final class BibleUITests: XCTestCase {
     private func expectChapter(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         let shown = NSPredicate(format: "label BEGINSWITH %@", title + ".")
         let found = XCTNSPredicateExpectation(predicate: shown, object: reference)
-        XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 5), .completed, "expected \(title), saw \(reference.label)", file: file, line: line)
+        // Ten seconds: the iPhone Duo simulator in CI has taken just over five.
+        XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 10), .completed, "expected \(title), saw \(reference.label)", file: file, line: line)
     }
 
     func testOpensAtJohnOne() {

@@ -265,7 +265,7 @@ extension XCUIApplication {
         let shown = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label BEGINSWITH %@", title + "."), object: reference)
         XCTAssertEqual(
-            XCTWaiter.wait(for: [shown], timeout: 5), .completed, "expected \(title), saw \(reference.label)",
+            XCTWaiter.wait(for: [shown], timeout: 10), .completed, "expected \(title), saw \(reference.label)",
             file: file, line: line)
     }
 
