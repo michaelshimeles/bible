@@ -133,7 +133,11 @@ jobs:
 
   ios:
     name: iOS · framework, simulator and device builds
-    runs-on: macos-latest
+    # The iOS 27.1 SDK, the first that lets the app fill both of iPhone Duo's displays.
+    # macos-latest has Xcode 26 only; the xcode-27 image defaults to 27.1, pinned here.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - name: App Store listing within App Store Connect's limits

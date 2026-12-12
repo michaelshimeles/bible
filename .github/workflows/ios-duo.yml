@@ -1,0 +1,57 @@
+name: iOS on iPhone Duo
+
+# The UI tests on the iPhone Duo simulator with Xcode 27.1: closed, open, rotated and partly
+# folded (DuoUITests), and the rest of the suite on the Duo. It builds and tests; it ships nothing.
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - scripts/build-ios.sh
+      - .github/workflows/ios-duo.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ui-tests:
+    name: iOS · UI tests on the iPhone Duo simulator
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: XcodeGen
+        run: brew install xcodegen && xcodebuild -version
+      - name: Rust core and Xcode project
+        run: scripts/build-ios.sh --framework
+      - name: iPhone Duo simulator (iOS 27.1)
+        run: |
+          xcrun simctl list devicetypes | grep -i duo
+          udid="$(xcrun simctl create "Bible iPhone Duo" "iPhone Duo" com.apple.CoreSimulator.SimRuntime.iOS-27-1)"
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+      - name: UI tests
+        run: |
+          xcodebuild -project apps/ios/Bible.xcodeproj -scheme Bible -configuration Release \
+            -derivedDataPath target/ios/DerivedData -destination "id=$UDID" \
+            -resultBundlePath target/ios/Duo.xcresult test 2>&1 |
+            grep -E "Test Case .*(passed|failed|skipped)|error:|Executed|\*\* TEST"
+      - name: Summary
+        if: always()
+        run: xcrun xcresulttool get test-results summary --path target/ios/Duo.xcresult --compact || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-duo-ui-tests
+          path: target/ios/Duo.xcresult
+          retention-days: 14
