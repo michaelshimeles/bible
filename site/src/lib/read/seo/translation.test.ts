@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { load } from '../../../routes/read/[translation]/+page';
 import Page from '../../../routes/read/[translation]/+page@.svelte';
 import { chapterLabel, core, type Core, type TranslationInfo } from '../core';
+import { byEditionYear } from './compare';
 import { pageLanguage, runsText } from './meta';
 import { verseHref } from './pages';
 
@@ -137,6 +138,7 @@ const rows = (html: string) =>
 const LABELS = {
 	en: {
 		heading: (abbrev: string) => `Compare ${abbrev} with other translations`,
+		caption: 'Bible translations on this site in order of edition year, oldest first',
 		columns: ['Translation', 'Language', 'Edition', 'Licence', 'Words of Christ in red'],
 		yes: 'Yes',
 		no: 'No',
@@ -145,6 +147,7 @@ const LABELS = {
 	},
 	es: {
 		heading: (abbrev: string) => `Compara la ${abbrev} con otras traducciones`,
+		caption: 'Traducciones de la Biblia en este sitio por año de edición, de la más antigua a la más reciente',
 		columns: ['Traducción', 'Idioma', 'Edición', 'Licencia', 'Palabras de Cristo en rojo'],
 		yes: 'Sí',
 		no: 'No',
@@ -172,6 +175,7 @@ describe("a translation's page compares it with the others", () => {
 			const shown = section(body, 'compare');
 			expect(shown, info.id).toBeDefined();
 			expect(text(shown!.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)![1]).trim()).toBe(words.heading(info.abbrev));
+			expect(text(shown!.match(/<caption[^>]*>([\s\S]*?)<\/caption>/)![1]).trim()).toBe(words.caption);
 			expect([...shown!.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual(words.columns);
 			// The "About this translation" section says the other translations are at the end.
 			expect(body.indexOf('aria-labelledby="compare"')).toBeGreaterThan(body.indexOf('aria-label="New Testament"'));
@@ -188,6 +192,11 @@ describe("a translation's page compares it with the others", () => {
 	it('with a row for every translation on the site, each cell from what the core and LICENSES say of it', async () => {
 		// The core marks the words of Christ only in the KJV's and the WEB's texts.
 		expect(infos.filter((t) => t.redLetters).map((t) => t.id)).toEqual(['kjv', 'web']);
+		// The core gives every bundled translation a year, all different, so the rows go by it alone.
+		const years = infos.map((t) => t.year);
+		expect(years.every((y) => typeof y === 'number' && y > 0)).toBe(true);
+		expect(new Set(years).size).toBe(infos.length);
+		const order = [...infos].sort((a, b) => a.year! - b.year!);
 		for (const info of infos) {
 			const data = await pageData(info.id);
 			const { body } = render(Page, { props: { data } as never });
@@ -196,7 +205,7 @@ describe("a translation's page compares it with the others", () => {
 			const table = rows(section(body, 'compare')!);
 			expect(table, info.id).toHaveLength(infos.length);
 			table.forEach((row, i) => {
-				const t = infos[i];
+				const t = order[i];
 				const licence = language === 'es' ? LICENCES_ES[t.license] : t.license;
 				expect(licence, t.license).toBeDefined();
 				// The KJV's and the BSB's pages link the other's row to the page that compares them.
@@ -216,6 +225,27 @@ describe("a translation's page compares it with the others", () => {
 				expect(t.license, t.id).toMatch(/^Public Domain\b/);
 			});
 		}
+	});
+
+	it('in order of edition year, oldest first, ties and translations without a year in their order', () => {
+		expect(byEditionYear(infos).map((t) => t.id)).toEqual(['kjv', 'wbs', 'dby', 'ylt', 'asv', 'rv1909', 'web', 'bsb', 'bes']);
+		const list = [
+			{ id: 'a', year: 2000 },
+			{ id: 'b', year: null },
+			{ id: 'c', year: 1900 },
+			{ id: 'd', year: 2000 },
+			{ id: 'e', year: null },
+			{ id: 'f', year: 1611 },
+			{ id: 'g', year: 1900 }
+		];
+		const sorted = byEditionYear(list);
+		expect(sorted.map((t) => t.id)).toEqual(['f', 'c', 'g', 'a', 'd', 'b', 'e']);
+		// Years never go down, and those without one are last.
+		const known = sorted.filter((t) => t.year !== null).map((t) => t.year!);
+		expect(known).toEqual([...known].sort((a, b) => a - b));
+		expect(sorted.slice(known.length).every((t) => t.year === null)).toBe(true);
+		// The list it was given stays as it was.
+		expect(list.map((t) => t.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 	});
 
 	it('and shows John 3:16 in it and three others, those in its own language first, each linked to the verse', async () => {
@@ -295,7 +325,8 @@ describe("a translation's page compares it with the others", () => {
 			let shown = text(table);
 			for (const name of names) shown = shown.replaceAll(name, '');
 			expect(shown, info.id).not.toMatch(
-				/\b(best|better|most|popular|famous|beloved|trusted|accurate|accuracy|reliable|faithful|literal|literally|readable|easy|simple|simplest|modern|greatest|finest|oldest)\b/i
+				// "Oldest first" in the caption is the order of the rows, not a claim about one translation.
+				/\b(best|better|most|popular|famous|beloved|trusted|accurate|accuracy|reliable|faithful|literal|literally|readable|easy|simple|simplest|modern|greatest|finest|oldest(?! first\b))\b/i
 			);
 			expect(head, info.id).not.toContain('FAQPage');
 			const graph = JSON.parse(head.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1])['@graph'];
