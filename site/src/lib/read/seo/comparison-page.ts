@@ -2,8 +2,8 @@
  * What the pages that set two translations side by side (comparisons.ts) have in common: answers
  * with links in them, the verses both translations number alike, the table of what the core and
  * LICENSES/README.md say of each, and the questions every such page answers the same way. Each
- * page's own module (kjv-vs-bsb.ts, asv-vs-kjv.ts) adds its answer, its other questions and its
- * sources.
+ * page's own module (kjv-vs-bsb.ts, asv-vs-kjv.ts, kjv-vs-web.ts) adds its answer, its other
+ * questions and its sources.
  *
  * Only those pages' server loads import this, so no page's scripts carry its words.
  */
@@ -26,7 +26,7 @@ export type Rich = (string | Linked)[];
 export const plainText = (words: Rich) => words.map((w) => (typeof w === 'string' ? w : w.text)).join('');
 
 /** Each translation's source on eBible.org, as LICENSES/README.md names it. */
-export const EBIBLE_IDS: Record<string, string> = { kjv: 'eng-kjv2006', bsb: 'engbsb', asv: 'eng-asv' };
+export const EBIBLE_IDS: Record<string, string> = { kjv: 'eng-kjv2006', bsb: 'engbsb', asv: 'eng-asv', web: 'engwebp' };
 
 /** The verses set side by side, in the Bible's order: the book from 0, the chapter and verse from 1. */
 export const VERSES: VerseRef[] = [
