@@ -164,6 +164,11 @@ const LICENCES_ES: Record<string, string> = {
 };
 
 /** John 3, where the sample verse is. */
+/** The comparison pages (comparisons.ts) and the links to them from their translations' pages. */
+const VERSUS = [
+	{ path: '/compare/kjv-vs-bsb', pair: ['kjv', 'bsb'], short: 'KJV vs BSB', long: 'Compare KJV and BSB side by side' },
+	{ path: '/compare/asv-vs-kjv', pair: ['asv', 'kjv'], short: 'ASV vs KJV', long: 'Compare ASV and KJV side by side' }
+];
 const JOHN_3 = () => c.books.find((b) => b.name === 'John')!.firstChapter + 2;
 
 describe("a translation's page compares it with the others", () => {
@@ -208,10 +213,10 @@ describe("a translation's page compares it with the others", () => {
 				const t = order[i];
 				const licence = language === 'es' ? LICENCES_ES[t.license] : t.license;
 				expect(licence, t.license).toBeDefined();
-				// The KJV's and the BSB's pages link the other's row to the page that compares them.
-				const versus = ['kjv', 'bsb'].includes(info.id) && ['kjv', 'bsb'].includes(t.id) && t !== info;
+				// A translation's page links the other's row to the page that compares the two.
+				const versus = VERSUS.find((p) => t !== info && p.pair.includes(info.id) && p.pair.includes(t.id));
 				expect(row.cells, `${info.id}: ${t.id}`).toEqual([
-					`${t.abbrev} ${t.name}${versus ? ' KJV vs BSB' : ''}`,
+					`${t.abbrev} ${t.name}${versus ? ` ${versus.short}` : ''}`,
 					words.languages[t.language],
 					String(t.year),
 					licence,
@@ -295,24 +300,31 @@ describe("a translation's page compares it with the others", () => {
 		expect(chapterLabel(JOHN_3())).toBe('John 3');
 	});
 
-	it('and links the KJV and the BSB to the page that sets them side by side, from both pages only', async () => {
+	it('and links each pair to the page that sets them side by side, from both pages only', async () => {
 		for (const info of infos) {
 			const data = await pageData(info.id);
 			const { body } = render(Page, { props: { data } as never });
 			const shown = section(body, 'compare')!;
-			const links = [...shown.matchAll(/<a\b[^>]*\shref="\/compare\/kjv-vs-bsb"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => text(m[1]).trim());
-			if (info.id !== 'kjv' && info.id !== 'bsb') {
-				expect(links, info.id).toEqual([]);
-				continue;
+			for (const p of VERSUS) {
+				const links = [...shown.matchAll(new RegExp(`<a\\b[^>]*\\shref="${p.path}"[^>]*>([\\s\\S]*?)</a>`, 'g'))].map((m) => text(m[1]).trim());
+				if (!p.pair.includes(info.id)) {
+					expect(links, `${info.id} ${p.path}`).toEqual([]);
+					continue;
+				}
+				// From the other one's row, and under the table, before John 3:16.
+				expect(links, `${info.id} ${p.path}`).toEqual([p.short, p.long]);
+				const other = p.pair.find((id) => id !== info.id)!;
+				const row = [...shown.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].find((m) => m[1].includes(`href="/read/${other}"`))![1];
+				expect(row).toContain(`href="${p.path}"`);
+				const below = shown.indexOf(p.long);
+				expect(below).toBeGreaterThan(shown.indexOf('</table>'));
+				expect(below).toBeLessThan(shown.indexOf('<h3'));
 			}
-			// From the other one's row, and under the table, before John 3:16.
-			expect(links, info.id).toEqual(['KJV vs BSB', 'Compare KJV and BSB side by side']);
-			const other = info.id === 'kjv' ? 'bsb' : 'kjv';
-			const row = [...shown.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].find((m) => m[1].includes(`href="/read/${other}"`))![1];
-			expect(row).toContain('href="/compare/kjv-vs-bsb"');
-			const below = shown.indexOf('Compare KJV and BSB side by side');
-			expect(below).toBeGreaterThan(shown.indexOf('</table>'));
-			expect(below).toBeLessThan(shown.indexOf('<h3'));
+			// The KJV's page has both, the BSB's first, as it had before the ASV's.
+			if (info.id === 'kjv') {
+				expect(shown.indexOf(VERSUS[0].long)).toBeGreaterThan(0);
+				expect(shown.indexOf(VERSUS[0].long)).toBeLessThan(shown.indexOf(VERSUS[1].long));
+			}
 		}
 	});
 
