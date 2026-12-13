@@ -278,7 +278,7 @@ describe('/compare/asv-vs-kjv', () => {
 	it("is in the sitemap of the site's own pages, with a route for every comparison page", () => {
 		const pages = sitePages(c);
 		expect(pages.filter((p) => p === PATH)).toHaveLength(1);
-		expect(COMPARISONS.map((p) => p.path)).toEqual(['/compare/kjv-vs-bsb', PATH]);
+		expect(COMPARISONS.map((p) => p.path)).toEqual(['/compare/kjv-vs-bsb', PATH, '/compare/kjv-vs-web']);
 		for (const p of COMPARISONS) expect(existsSync(`src/routes${p.path}/+page.svelte`), p.path).toBe(true);
 		for (const p of COMPARISONS) expect(pages, p.path).toContain(p.path);
 	});

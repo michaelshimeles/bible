@@ -167,7 +167,8 @@ const LICENCES_ES: Record<string, string> = {
 /** The comparison pages (comparisons.ts) and the links to them from their translations' pages. */
 const VERSUS = [
 	{ path: '/compare/kjv-vs-bsb', pair: ['kjv', 'bsb'], short: 'KJV vs BSB', long: 'Compare KJV and BSB side by side' },
-	{ path: '/compare/asv-vs-kjv', pair: ['asv', 'kjv'], short: 'ASV vs KJV', long: 'Compare ASV and KJV side by side' }
+	{ path: '/compare/asv-vs-kjv', pair: ['asv', 'kjv'], short: 'ASV vs KJV', long: 'Compare ASV and KJV side by side' },
+	{ path: '/compare/kjv-vs-web', pair: ['kjv', 'web'], short: 'KJV vs WEB', long: 'Compare KJV and WEB side by side' }
 ];
 const JOHN_3 = () => c.books.find((b) => b.name === 'John')!.firstChapter + 2;
 
@@ -320,10 +321,11 @@ describe("a translation's page compares it with the others", () => {
 				expect(below).toBeGreaterThan(shown.indexOf('</table>'));
 				expect(below).toBeLessThan(shown.indexOf('<h3'));
 			}
-			// The KJV's page has both, the BSB's first, as it had before the ASV's.
+			// The KJV's page has all three, the BSB's first, as it had before the ASV's, and the WEB's last.
 			if (info.id === 'kjv') {
 				expect(shown.indexOf(VERSUS[0].long)).toBeGreaterThan(0);
 				expect(shown.indexOf(VERSUS[0].long)).toBeLessThan(shown.indexOf(VERSUS[1].long));
+				expect(shown.indexOf(VERSUS[1].long)).toBeLessThan(shown.indexOf(VERSUS[2].long));
 			}
 		}
 	});
