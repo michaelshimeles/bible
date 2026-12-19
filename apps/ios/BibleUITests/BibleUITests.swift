@@ -25,7 +25,8 @@ final class BibleUITests: XCTestCase {
     private func expectChapter(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         let shown = NSPredicate(format: "label BEGINSWITH %@", title + ".")
         let found = XCTNSPredicateExpectation(predicate: shown, object: reference)
-        XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 5), .completed, "expected \(title), saw \(reference.label)", file: file, line: line)
+        // Ten seconds: the iPhone Duo simulator in CI has taken just over five.
+        XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: 10), .completed, "expected \(title), saw \(reference.label)", file: file, line: line)
     }
 
     func testOpensAtJohnOne() {
@@ -57,8 +58,10 @@ final class BibleUITests: XCTestCase {
         XCTAssertTrue(verse("Romans 8:28").isHittable)
     }
 
+    /// Rotating, and on iPhone Duo closing, opening and folding (see `resizes()`), keeps the
+    /// verse within a line of where it was.
     func testRotatingKeepsYourPlace() {
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { restoreSize() }
         reference.tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
@@ -66,11 +69,11 @@ final class BibleUITests: XCTestCase {
         field.typeText("rom 8:28\n")
         expectChapter("Romans 8")
         XCTAssertTrue(verse("Romans 8:28").waitForExistence(timeout: 3))
-        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            XCUIDevice.shared.orientation = orientation
+        let depth = app.depth(of: "Romans 8:28")
+        for step in resizes() {
+            step.apply()
             sleep(1)
-            expectChapter("Romans 8")
-            XCTAssertTrue(verse("Romans 8:28").isHittable, "Romans 8:28 left the screen at orientation \(orientation.rawValue)")
+            app.expectPlace("Romans 8", "Romans 8:28", depth: depth, after: step.name)
         }
     }
 
@@ -83,22 +86,23 @@ final class BibleUITests: XCTestCase {
     }
 
     private func expectRotationKeepsChapterStart(_ query: String, title: String) {
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { restoreSize() }
         reference.tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
         field.typeText(query + "\n")
         expectChapter(title)
-        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            XCUIDevice.shared.orientation = orientation
+        XCTAssertTrue(verse("\(title):1").waitForExistence(timeout: 3))
+        let depth = app.depth(of: "\(title):1")
+        for step in resizes() {
+            step.apply()
             sleep(1)
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            shot.name = "\(title)-orientation-\(orientation.rawValue)"
+            shot.name = "\(title)-\(step.name)"
             shot.lifetime = .keepAlways
             add(shot)
-            expectChapter(title)
-            XCTAssertTrue(verse("\(title):1").isHittable, "Chapter start left the screen")
+            app.expectPlace(title, "\(title):1", depth: depth, after: step.name)
         }
     }
 
@@ -139,11 +143,14 @@ final class BibleUITests: XCTestCase {
                 shot.lifetime = .keepAlways
                 add(shot)
                 XCTAssertTrue(visible == title || visible == short, "Unexpected visible reference: \(visible ?? "nil")")
-                if query == "luke 24" || (size == "Default" && app.frame.width >= 402 && query == "lam 5") {
-                    XCTAssertEqual(visible, title, "Use the full reference when it fits at \(size)")
-                }
-                if app.frame.width <= 375 && size != "Default" && query != "luke 24" {
-                    XCTAssertEqual(visible, short, "Use a readable abbreviation at \(size)")
+                // The abbreviation only when the full reference doesn't fit, whatever the width
+                // of the screen: the extra width it needs is more than the bar has free between
+                // the translation and the tools, less the bar's spacing (10 points each side of
+                // its spacer).
+                if visible == short && short != title {
+                    let extra = fullWidth + 26 - reference.frame.width
+                    let free = app.buttons["search"].frame.minX - 4 - app.buttons["translation"].frame.maxX - 20
+                    XCTAssertGreaterThan(extra, free - 1, "Use the full reference when it fits at \(size)")
                 }
                 let labelWidth = visible == title ? fullWidth : shortWidth
                 XCTAssertEqual(reference.frame.width, max(44, labelWidth + 26), accuracy: 1,
@@ -164,14 +171,31 @@ final class BibleUITests: XCTestCase {
         let layout = app.buttons["book-layout"]
         XCTAssertTrue(layout.waitForExistence(timeout: 3))
         XCTAssertEqual(layout.value as? String, "All books", "the default")
+        // The sheet opens at John. On a small sheet (iPad, iPhone Duo open) Romans and its
+        // chapters are further down the list.
+        let list = app.collectionViews.firstMatch
         let romans = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Romans'")).firstMatch
-        XCTAssertTrue(romans.waitForExistence(timeout: 3))
+        reveal(romans, in: list)
+        XCTAssertTrue(romans.isHittable, "Romans isn't on screen")
         romans.tap()
         let twelve = app.buttons["Romans 12"]
-        XCTAssertTrue(twelve.waitForExistence(timeout: 3))
+        XCTAssertTrue(twelve.waitForExistence(timeout: 3), "Romans didn't open its chapters")
+        reveal(twelve, in: list)
         twelve.tap()
         expectChapter("Romans 12")
         XCTAssertTrue(verse("Romans 12:1").label.contains("living sacrifice"))
+    }
+
+    /// Drags a list a little at a time until `element` is on screen, towards it if it's loaded.
+    /// A swipe can fling past a row, and on a short sheet a row can stop under the search field,
+    /// where it isn't hittable.
+    private func reveal(_ element: XCUIElement, in list: XCUIElement) {
+        for _ in 0..<15 where !element.isHittable {
+            let down = !element.exists || element.frame.midY > list.frame.midY
+            let from = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.75 : 0.45))
+            let to = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.45 : 0.75))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
     }
 
     /// Opens the Books sheet and switches it to sections.
@@ -265,6 +289,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("love one another")
         let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'John 13:34'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5))
@@ -277,6 +303,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("lamb\n")
         XCTAssertTrue(row("Genesis 21:28").waitForExistence(timeout: 5))
         // The last of 175 hits, on the fourth page.
@@ -289,6 +317,8 @@ final class BibleUITests: XCTestCase {
         app.buttons["search"].tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
+        // Focused already, but not always in time on a slow simulator (iPhone Duo in CI).
+        field.tap()
         field.typeText("bethsaida pool")
         let suggestion = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Search “bethesda pool”'")).firstMatch
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5))

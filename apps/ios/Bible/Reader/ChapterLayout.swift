@@ -19,17 +19,22 @@ struct Typography: Equatable {
     var width: CGFloat
     var safeLeft: CGFloat = 0
     var safeRight: CGFloat = 0
+    /// The span of x the text keeps to when a fold or a camera takes part of the width (iPhone
+    /// Duo); `nil` for the whole width.
+    var span: ClosedRange<CGFloat>?
 
     var scale: CGFloat { size / 20 }
     var lineHeight: CGFloat { (size * lineSpacing).rounded() }
 
     func s(_ pt: CGFloat) -> CGFloat { pt * scale }
 
-    /// The text column: the design's 640 pt measure at 20 pt, centred, inside phone margins.
+    /// The text column: the design's 640 pt measure at 20 pt, centred in its span, inside phone
+    /// margins and the safe area on each side.
     var column: (x: CGFloat, width: CGFloat) {
-        let margin: CGFloat = width >= 600 ? 48 : 22
-        let left = max(margin, safeLeft + 12)
-        let right = max(margin, safeRight + 12)
+        let span = (span ?? 0...width).clamped(to: 0...max(width, 0))
+        let margin: CGFloat = span.upperBound - span.lowerBound >= 600 ? 48 : 22
+        let left = max(span.lowerBound + margin, safeLeft + 12)
+        let right = max(width - span.upperBound + margin, safeRight + 12)
         let available = max(width - left - right, 120)
         let measure = min(available, s(640).rounded())
         return ((left + (available - measure) / 2).rounded(), measure)

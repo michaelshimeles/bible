@@ -35,7 +35,9 @@ struct SelectionBar: View {
                     } label: {
                         Circle()
                             .fill(Color(theme.swatch(color)))
-                            .frame(width: 30, height: 30)
+                            // Smaller, rather than wider than the bar, on a narrow side of a fold.
+                            .frame(maxWidth: 30, maxHeight: 30)
+                            .aspectRatio(1, contentMode: .fit)
                             .overlay {
                                 if highlighted.contains(color) {
                                     Image(systemName: "checkmark")
@@ -89,6 +91,8 @@ struct SelectionBar: View {
                 .frame(height: 22)
             Text(title)
                 .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .foregroundStyle(Color(theme.ink))
         .frame(maxWidth: .infinity, minHeight: 52)
