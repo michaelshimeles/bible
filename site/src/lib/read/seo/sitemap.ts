@@ -1,6 +1,6 @@
 /**
  * The sitemaps: /sitemap.xml is an index of the files under /sitemaps/, which list the site's own
- * pages (the comparison pages among them) and the translations' and books' pages, each translation's chapters, the verse pages
+ * pages (/compare and the comparison pages among them) and the translations' and books' pages, each translation's chapters, the verse pages
  * (cut into files under the protocol's 50,000 URLs) and the topics' index and pages. Every entry
  * carries the build's date.
  */
@@ -8,7 +8,7 @@ import { SITE_URL } from '#lib/config.js';
 import { TOPICS_PATH, topicPath, topics } from '#lib/topics/index.js';
 import { bookPath, translationPath } from '../books';
 import { core, type Core } from '../core';
-import { COMPARISONS } from './comparisons';
+import { COMPARE_PATH, COMPARISONS } from './comparisons';
 import { bookPages, chapterPagePath, chapterPages, versePagePath, versePages } from './pages';
 
 /** URLs in one verse file. */
@@ -39,6 +39,7 @@ export const sitePages = (c: Core) => [
 	'/download',
 	'/about',
 	'/ark-of-the-covenant',
+	COMPARE_PATH,
 	...COMPARISONS.map((p) => p.path),
 	...c.bundled.map(translationPath),
 	...bookPages(c).map(({ translation, book }) => bookPath(translation, book))

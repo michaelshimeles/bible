@@ -5,15 +5,15 @@
 	has keyboard focus, then show as a bar along the window's foot. The reader follows the chapter
 	links itself (ui/follow.ts); the trail goes to the book's and the translation's pages, which an
 	imported or a live translation doesn't have. On /read, which names no chapter, `browse` adds links
-	to every translation's page, a dozen books' pages and the topics, from seo/browse.ts. A second bar
-	links to each verse's own page, in a translation whose verses have them (seo/pages.ts), and a third
-	to the topic pages that list the chapter's verses (topics/index.ts).
+	to every translation's page, a dozen books' pages, the topics and /compare, from seo/browse.ts. A
+	second bar links to each verse's own page, in a translation whose verses have them (seo/pages.ts),
+	and a third to the topic pages that list the chapter's verses (topics/index.ts).
 -->
 <script lang="ts">
 	import { getApp } from '../app.svelte';
 	import { bookOf, bookPath, chapterName, translationPath, versePath } from '../books';
 	import { CHAPTERS } from '../core';
-	import { BOOKS_IN, bookLinks, topicsLink, translationLinks } from '../seo/browse';
+	import { BOOKS_IN, bookLinks, compareLink, topicsLink, translationLinks } from '../seo/browse';
 	import { hasVersePages } from '../seo/pages';
 	import { follow } from '../ui/follow';
 	import type { TopicLink } from '#lib/topics/index.js';
@@ -106,6 +106,7 @@
 		</ul>
 		<ul>
 			<li><a href={topicsLink.href} data-sveltekit-reload>{topicsLink.name}</a></li>
+			<li><a href={compareLink.href} data-sveltekit-reload>{compareLink.name}</a></li>
 		</ul>
 	{/if}
 </nav>
