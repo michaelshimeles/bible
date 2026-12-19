@@ -6,7 +6,6 @@
  */
 import { TOPICS_PATH } from '#lib/topics/index.js';
 import { BOOKS, bookFromSlug, bookPath, translationPath } from '../books';
-import { COMPARE_PATH } from './comparisons';
 
 export interface Link {
 	href: string;
@@ -64,4 +63,9 @@ export const bookLinks: Link[] = BOOK_SLUGS.map((slug) => {
 
 export const topicsLink: Link = { href: TOPICS_PATH, name: 'Bible verses by topic' };
 
-export const compareLink: Link = { href: COMPARE_PATH, name: 'Compare Bible translations side by side' };
+/**
+ * /compare, which comparisons.ts names COMPARE_PATH (compare-hub.test.ts checks they match).
+ * Importing it from there would put comparisons.ts in a chunk of its own, one more script to
+ * preload on the homepage and every reader page.
+ */
+export const compareLink: Link = { href: '/compare', name: 'Compare Bible translations side by side' };
