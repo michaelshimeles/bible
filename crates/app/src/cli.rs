@@ -4,7 +4,7 @@
 //! bible-rs read "jn 3:16" [--translation web]
 //! bible-rs search "love one another" [--translation kjv] [--scope nt|ot|<book>] [--limit 20]
 //! bible-rs list
-//! bible-rs import <file-or-folder> [--abbrev NASB] [--name "…"] [--key UNLOCK]
+//! bible-rs import <file-or-folder> [--abbrev NASB] [--name "…"] [--lang de] [--key UNLOCK]
 //! bible-rs remove <id>
 //! bible-rs export --markdown|--json [-o file]
 //! bible-rs import-notes <export.json>
@@ -102,9 +102,10 @@ fn read(rest: &[String], data_dir: &Path) -> Result<()> {
     let id = translation_id(rest, &lib);
     let t = lib.load(&id)?;
     let input = positional(rest).into_iter().cloned().collect::<Vec<_>>().join(" ");
-    let r = reference::parse(&input).with_context(|| format!("not a reference: {input:?}"))?;
+    let names = reference::BookNames::of(&t.meta);
+    let r = names.parse(&input).with_context(|| format!("not a reference: {input:?}"))?;
     let c = r.chapter_idx();
-    println!("{} ({})", r.display(), t.meta.abbrev);
+    println!("{} ({})", r.display_in(&t.meta), t.meta.abbrev);
     for v in t.verses_in(c) {
         let inside = match (r.verse, r.verse_end) {
             (None, _) => true,
@@ -137,7 +138,10 @@ fn search_cmd(rest: &[String], data_dir: &Path) -> Result<()> {
         None | Some("all") => Scope::All,
         Some("ot") => Scope::OldTestament,
         Some("nt") => Scope::NewTestament,
-        Some(b) => Scope::Book(reference::parse(b).map(|r| r.book).context("unknown book")?),
+        Some(b) => {
+            let names = reference::BookNames::of(&t.meta);
+            Scope::Book(names.parse(b).map(|r| r.book).context("unknown book")?)
+        }
     };
     let limit: usize = flag(rest, "--limit").and_then(|l| l.parse().ok()).unwrap_or(20);
     // Build the index first so the timing reflects the query itself.
@@ -180,6 +184,7 @@ fn import(rest: &[String], data_dir: &Path) -> Result<()> {
         id: flag(rest, "--id"),
         abbrev: flag(rest, "--abbrev"),
         name: flag(rest, "--name"),
+        language: flag(rest, "--lang"),
         unlock_key: flag(rest, "--key"),
     };
     let started = std::time::Instant::now();
