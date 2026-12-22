@@ -1,7 +1,8 @@
 /**
  * Links into the reader's pages from the homepage, /read and /about: each built-in translation's
- * page, a dozen books' pages and the topics. They're plain data, so a page without the core, like
- * the homepage, can draw them, and plain links, so search engines find them in the server's HTML.
+ * page, a dozen books' pages and the topics, and from /read the page that compares translations.
+ * They're plain data, so a page without the core, like the homepage, can draw them, and plain
+ * links, so search engines find them in the server's HTML.
  */
 import { TOPICS_PATH } from '#lib/topics/index.js';
 import { BOOKS, bookFromSlug, bookPath, translationPath } from '../books';
@@ -61,3 +62,10 @@ export const bookLinks: Link[] = BOOK_SLUGS.map((slug) => {
 });
 
 export const topicsLink: Link = { href: TOPICS_PATH, name: 'Bible verses by topic' };
+
+/**
+ * /compare, which comparisons.ts names COMPARE_PATH (compare-hub.test.ts checks they match).
+ * Importing it from there would put comparisons.ts in a chunk of its own, one more script to
+ * preload on the homepage and every reader page.
+ */
+export const compareLink: Link = { href: '/compare', name: 'Compare Bible translations side by side' };
