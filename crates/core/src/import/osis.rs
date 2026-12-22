@@ -23,6 +23,7 @@ enum Collect {
     WorkTitle,
     WorkAbbrev,
     Rights,
+    Language,
 }
 
 /// What an open container element did, so its end tag can undo it.
@@ -130,10 +131,19 @@ impl<'b> OsisHandler<'b> {
                     Effect::Skip
                 }
             }
+            "osisText" => {
+                if self.work.language.is_empty()
+                    && let Some(lang) = a("lang")
+                {
+                    self.work.language = lang.trim().to_string();
+                }
+                Effect::None
+            }
             "header" | "work" => Effect::None,
             "title" if self.in_header() => self.start_collect(Collect::WorkTitle, empty),
             "abbreviation" if self.in_header() => self.start_collect(Collect::WorkAbbrev, empty),
             "rights" if self.in_header() => self.start_collect(Collect::Rights, empty),
+            "language" if self.in_header() => self.start_collect(Collect::Language, empty),
             _ if self.in_header() => Effect::None,
             "div" if !self.fragment => {
                 if ty == "book" {
@@ -326,6 +336,9 @@ impl<'b> OsisHandler<'b> {
                             self.work.abbrev = text.to_string()
                         }
                         Collect::Rights if self.work.rights.is_empty() => self.work.rights = text.to_string(),
+                        Collect::Language if self.work.language.is_empty() => {
+                            self.work.language = text.to_string()
+                        }
                         _ => {}
                     }
                 }
