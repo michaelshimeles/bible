@@ -10,7 +10,8 @@ signing and each release.
 
 Settled on 2 November 2026 for the first release:
 
-- **Seller:** Fabrika LLC (team 5S3KCRYBD2), so the copyright line is `2026 Fabrika LLC`.
+- **Seller:** Goshen, changed from Fabrika LLC on 24 December 2026. The Mac and Windows apps stay
+  with Fabrika LLC. The copyright line must give Goshen's registered name before submitting.
 - **Version:** 0.2.0, from `Cargo.toml` like the Mac app; the build number is the commit count.
 - **Territories:** all of them, the United Kingdom included, as the Mac download already is. The
   KJV's Crown letters patent in the UK are accepted as they are for the Mac.
