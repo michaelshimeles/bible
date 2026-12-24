@@ -9,7 +9,7 @@
 #                                      # App Review); the app's record must exist there first
 #   scripts/release-ios.sh --unsigned  # archive without signing, to check the release build
 #
-#   TEAM_ID        team to sign for, default 5S3KCRYBD2 (Fabrika LLC, as on the Mac)
+#   TEAM_ID        Goshen's team ID, needed to sign. Not Fabrika's, which signs the Mac app.
 #   BUILD_NUMBER   CFBundleVersion, default the commit count; each upload needs a higher one
 #   ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID
 #                  an App Store Connect API key (the .p8 file, its key ID and the issuer ID),
@@ -49,7 +49,11 @@ if [[ "$UNSIGNED" == 0 && -z "${ALLOW_DIRTY:-}" && -n "$(git status --porcelain)
   die "the working tree has uncommitted changes; commit them, or set ALLOW_DIRTY=1"
 fi
 
-TEAM_ID="${TEAM_ID:-5S3KCRYBD2}"
+# The first upload ties the bundle ID to one team for good, so there's no default to get wrong.
+TEAM_ID="${TEAM_ID:-}"
+[[ "$UNSIGNED" == 1 || "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] ||
+  die "set TEAM_ID to Goshen's 10-character team ID (developer.apple.com/account, Membership details)"
+[[ "$TEAM_ID" != 5S3KCRYBD2 ]] || die "5S3KCRYBD2 is Fabrika's team; the iPhone app ships under Goshen's"
 OUT="dist/ios"
 ARCHIVE="$OUT/Bible.xcarchive"
 AUTH=()

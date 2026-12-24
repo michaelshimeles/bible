@@ -13,7 +13,7 @@ The App Store name is **Bible: Fast & Offline**. The name under the icon, `CFBun
 stays "Bible". No live app in the US, UK, Canadian or Australian store used the name on 20
 October 2026; App Store Connect confirms it's free when the record is created.
 
-The bundle ID (`dev.bible-rs.ios`), the version (0.2.0), the seller (Fabrika LLC) and the
+The bundle ID (`dev.bible-rs.ios`), the version (0.2.0), the seller (Goshen) and the
 territories (all, the UK included) are settled; [AppStore/](AppStore/README.md#decisions) records
 them. Still open:
 
@@ -26,8 +26,9 @@ them. Still open:
    language English (U.S.), bundle ID `dev.bible-rs.ios`, SKU `bible-ios`. If the bundle ID isn't
    in the list yet, register it first under Certificates, Identifiers & Profiles, Identifiers, as
    an explicit App ID with no capabilities.
-2. **Signing.** The team is Fabrika LLC, 5S3KCRYBD2, as on the Mac. The simplest route is to sign
-   in to Xcode with the Apple ID under Xcode, Settings, Accounts. `scripts/release-ios.sh` then
+2. **Signing.** The team is Goshen's, not Fabrika LLC's, which signs the Mac app. Set `TEAM_ID` to
+   Goshen's team ID for `scripts/release-ios.sh`, which has no default. The simplest route is to
+   sign in to Xcode with an Apple ID on that team under Xcode, Settings, Accounts. The script then
    lets xcodebuild create the Apple Distribution certificate and the App Store profile on first
    use. Without Xcode signed in, make an App Store Connect API key with the Admin role under Users
    and Access, Integrations, Team Keys, and set `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID`
@@ -40,7 +41,7 @@ them. Still open:
 
 1. Set the version in `Cargo.toml`, which the Mac app shares
    ([RELEASING.md](../../RELEASING.md)), and check out a clean `main`.
-2. Run `scripts/release-ios.sh --upload`. It builds the Rust core for the device, archives the app
+2. Run `TEAM_ID=<Goshen's team ID> scripts/release-ios.sh --upload`. It builds the Rust core for the device, archives the app
    with its debug symbols, signs it for App Store distribution and uploads it. The build number is
    the commit count, so every upload from a newer commit is higher; set `BUILD_NUMBER` to upload
    twice from one commit. Without `--upload` it leaves `dist/ios/Bible.ipa` for Transporter, and
